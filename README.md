@@ -2,7 +2,7 @@
 
 <p align="center">作者 / Author：He Fangsheng (贺方升 / 贺去病; also known as Dosen)· <a href="https://www.hequbing.com">hequbing.com</a></p>
 
-本项目的官网卡片：[Open365](https://www.hequbing.com/#p-open365)
+本项目在官网的专页：[Open365](https://www.hequbing.com/projects/open365)
 
 <p align="center"><strong>无广告、无弹窗、无捆绑、不联网上传的开源 Windows 电脑维护工具。</strong></p>
 
@@ -219,4 +219,3 @@ powershell -ExecutionPolicy Bypass -File tests\run-all.ps1
 - [Redline 文件工作台](https://github.com/dongsheng123132/redline): 预览多种文件、圈选标注，选择 AI 处理，再逐处对照新产物。当前为早期工作台，保留源文件。
 - [FastCP](https://github.com/dongsheng123132/fastcp): 为批量 U 盘部署与多目标复制设计，支持并行写入、增量复制和哈希校验，提供跨平台二进制。
 
-全部项目见[官网项目索引](https://www.hequbing.com/#p-open365)。
