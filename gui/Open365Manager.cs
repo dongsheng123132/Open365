@@ -119,9 +119,8 @@ namespace Open365
             more = new NavItem { Name = "Open365.Nav.More", Dock = DockStyle.Bottom, Height = 44,
                 Padding = new Padding(22,0,0,0), Font = Theme.F(Theme.PtStrong), ForeColor = Theme.NavText,
                 Image = Program.MdlIcon("\uE80A", NavIconDim, 17) };
-            navFlow.ClientSizeChanged += delegate {
-                foreach (var item in navButtons.Values) item.Width = navFlow.ClientSize.Width;
-            };
+            navFlow.SizeChanged += delegate { FitNavigation(); };
+            navFlow.HandleCreated += delegate { FitNavigation(); };
             more.Click += delegate {
                 SetTools(!toolsOpen);
                 navFlow.ScrollControlIntoView(navButtons[toolsOpen ? "focus" : "home"]);
@@ -231,10 +230,26 @@ namespace Open365
             navFlow.Controls.Add(b);
         }
 
+        void FitNavigation()
+        {
+            if (!navFlow.IsHandleCreated) return;
+            int count = navButtons.Count - (toolsOpen ? 0 : extraPages.Length);
+            int height = Math.Max(1, navFlow.Height - navFlow.Padding.Vertical);
+            int row = Math.Max(Dpi.Px(32), Math.Min(Dpi.Px(43), height / count));
+            int scroll = row * count > height ? SystemInformation.VerticalScrollBarWidth : 0;
+            var size = new Size(Math.Max(1, navFlow.Width - scroll), row);
+            navFlow.SuspendLayout();
+            foreach (var item in navButtons.Values) item.Size = size;
+            navFlow.ResumeLayout(true);
+        }
+
         void SetTools(bool open)
         {
             toolsOpen = open;
+            navFlow.SuspendLayout();
+            FitNavigation();
             foreach (string page in extraPages) navButtons[page].Visible = open;
+            navFlow.ResumeLayout(true);
             more.Text = more.AccessibleName = open ? "收起工具" : "更多工具";
             more.Picked = !open && Array.IndexOf(extraPages, current) >= 0;
             more.Invalidate();

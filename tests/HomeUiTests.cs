@@ -95,6 +95,8 @@ namespace Open365
                     Expect(!f.navButtons["process"].Visible && f.more.Visible, "compact menu");
                     f.more.PerformClick();
                     Application.DoEvents();
+                    Console.WriteLine("expanded nav " + f.navFlow.ClientSize + " last " + f.navButtons["focus"].Bounds);
+                    f.Snapshot(args[0]+"-tools.jpg");
                     Expect(!f.navFlow.HorizontalScroll.Visible && f.navButtons["focus"].Bottom <= f.navFlow.ClientSize.Height, "expanded tools fit");
                     foreach (var key in f.extraPages) Expect(f.navButtons[key].Visible, "reachable " + key);
                     f.more.PerformClick();
