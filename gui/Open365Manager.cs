@@ -119,7 +119,13 @@ namespace Open365
             more = new NavItem { Name = "Open365.Nav.More", Dock = DockStyle.Bottom, Height = 44,
                 Padding = new Padding(22,0,0,0), Font = Theme.F(Theme.PtStrong), ForeColor = Theme.NavText,
                 Image = Program.MdlIcon("\uE80A", NavIconDim, 17) };
-            more.Click += delegate { SetTools(!toolsOpen); };
+            navFlow.ClientSizeChanged += delegate {
+                foreach (var item in navButtons.Values) item.Width = navFlow.ClientSize.Width;
+            };
+            more.Click += delegate {
+                SetTools(!toolsOpen);
+                navFlow.ScrollControlIntoView(navButtons[toolsOpen ? "focus" : "home"]);
+            };
             SetTools(false);
 
             // 左下角版本号：点一下就是「关于」（版本号读程序目录的 VERSION 文件）

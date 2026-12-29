@@ -47,6 +47,28 @@ jobs:
             if ($LASTEXITCODE) { throw "$script failed with $LASTEXITCODE" }
           }
           Get-FileHash Open365.exe
+      - name: Package and launch the extracted Windows application
+        shell: powershell
+        run: |
+          python tools/package-windows.py
+          if ($LASTEXITCODE) { throw "Packaging failed" }
+          $tmp = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString('N'))
+          Expand-Archive artifacts/Open365-Windows.zip -DestinationPath $tmp
+          $exe = Join-Path $tmp 'Open365/Open365.exe'
+          if ((Get-FileHash $exe).Hash -ne (Get-FileHash Open365.exe).Hash) { throw "EXE mismatch" }
+          $app = Start-Process -FilePath $exe -PassThru
+          try {
+            $deadline = [DateTime]::UtcNow.AddSeconds(40)
+            do {
+              Start-Sleep -Milliseconds 500
+              $app.Refresh()
+              if ($app.HasExited) { throw "Application exited early" }
+              if ([DateTime]::UtcNow -gt $deadline) { throw "No responsive main window" }
+            } until ($app.MainWindowTitle -like 'Open365*' -and $app.Responding)
+            Write-Host "Open365 main window ready"
+          } finally {
+            if (-not $app.HasExited) { $app.Kill() }
+          }
       - name: Save Windows build and fixture screenshots
         uses: actions/upload-artifact@v7
         if: always()
@@ -55,3 +77,5 @@ jobs:
           path: |
             Open365.exe
             artifacts/home-*.jpg
+            artifacts/Open365-Windows.zip
+            artifacts/SHA256SUMS.txt

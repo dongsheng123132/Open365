@@ -32,7 +32,7 @@ namespace Open365
         void BuildHomePage()
         {
             pageHome = new Panel { Size = new Size(770, 470), Dock = DockStyle.Fill, AutoScroll = true, BackColor = PageBg };
-            var stack = new Panel { Dock = DockStyle.Top, Height = 538, Width = 770 };
+            var stack = new Panel { Dock = DockStyle.Top, Height = 522, Width = 770 };
             pageHome.Controls.Add(stack);
             var banner = new Coast { Width = stack.Width, Height = 212,
                 Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right };
@@ -98,10 +98,21 @@ namespace Open365
                     label.Click += delegate { go.PerformClick(); };
                     go.Controls.Add(label);
                 }
+                EventHandler highlight = delegate {
+                    bool hot = go.ClientRectangle.Contains(go.PointToClient(Cursor.Position));
+                    go.BackColor = hot ? Theme.BrandSoft : Theme.Surface;
+                    details[index].BackColor = arrow.BackColor = go.BackColor;
+                };
+                foreach (Control part in new Control[] { go, details[i], arrow })
+                {
+                    part.MouseEnter += highlight;
+                    part.MouseLeave += highlight;
+                }
                 InvalidateCheck(i);
             }
-            var sys = new TableLayoutPanel { Bounds = new Rectangle(0, 474, 770, 64), Anchor = banner.Anchor,
+            var sys = new TableLayoutPanel { Bounds = new Rectangle(0, 466, 770, 56), Anchor = banner.Anchor,
                 ColumnCount = 6, RowCount = 1, BackColor = PageBg, Padding = new Padding(6, 0, 0, 0) };
+            sys.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             stack.Controls.Add(sys);
             var names = new[] { "系统", "处理器", "内存用量", "C 盘", "已开机" };
             var values = new Label[5];
@@ -122,7 +133,8 @@ namespace Open365
             sys.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 12));
             sysRefresh = MakeBtn("刷新", 60, 28, false);
             sysRefresh.Name = sysRefresh.AccessibleName = "Open365.Gui.SysInfo";
-            sysRefresh.Anchor = AnchorStyles.Right;
+            sysRefresh.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            sysRefresh.Margin = new Padding(0, 12, 2, 0);
             sysRefresh.Click += delegate { sysLoaded = false; LoadSysInfo(); };
             sys.Controls.Add(sysRefresh, 5, 0);
             Action fit = delegate {
@@ -199,8 +211,11 @@ namespace Open365
                 {
                     state = Health.Attention;
                     text = Convert.ToString(Program.Arr(d, "problems")[0]);
-                    if (Program.Bool(def,"realtime_enabled") && Program.Bool(def,"antivirus_enabled") &&
-                        Program.Long(def,"signature_age_days") > 7)
+                    if (!Program.Bool(fw,"all_on")) text = "部分防火墙配置未开启，请核对防护设置。";
+                    else if (!Program.Bool(def,"realtime_enabled") || !Program.Bool(def,"antivirus_enabled"))
+                        text = "Defender 防护未完全开启，请核对当前杀毒软件。";
+                    else if (Program.Str(up,"start_mode") == "Disabled") text = "Windows 更新服务已禁用。";
+                    else if (Program.Arr(d,"problems").Length == 1 && Program.Long(def,"signature_age_days") > 7)
                         signatureAge = Program.Long(def,"signature_age_days");
                 }
                 else if (Program.Bool(def,"realtime_enabled") && Program.Bool(def,"antivirus_enabled") &&
@@ -276,6 +291,7 @@ namespace Open365
         {
             bool show = adviceIndex >= 0;
             btnAdvice.Visible = show;
+            if (show) homeTips.SetToolTip(btnAdvice, "打开对应页面查看详情，不会自动修改设置");
             ((RoundBtn)btnCheckup).Solid = !show;
             int gap = btnCheckup.Parent.IsHandleCreated ? Dpi.Px(12) : 12;
             btnCheckup.Location = new Point(show ? btnAdvice.Right + gap : btnAdvice.Left, btnAdvice.Top);

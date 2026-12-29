@@ -26,8 +26,9 @@ namespace Open365
         {
             base.OnPaint(e);
             var g = e.Graphics;
-            float s = Math.Min(Height / 230f, Width * .48f / 300f);
-            if (s <= 0 || Width < Dpi.Px(510)) return;
+            // 保留按钮所需宽度，窄屏时让灯塔缩到右下角。
+            float s = Math.Min(Height / 230f, (Width - Dpi.Px(296)) / 300f);
+            if (s < .32f * Dpi.Factor) return;
             g.TranslateTransform(Width - 300*s, Height - 230*s);
             g.ScaleTransform(s, s);
             g.SmoothingMode = SmoothingMode.AntiAlias;

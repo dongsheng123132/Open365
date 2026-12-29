@@ -94,8 +94,14 @@ namespace Open365
                     for (int i=1;i<4;i++) { f.ShowCheck(i,null); Expect(f.health[i]==Health.Unknown, "failed probe "+i); }
                     Expect(!f.navButtons["process"].Visible && f.more.Visible, "compact menu");
                     f.more.PerformClick();
+                    Application.DoEvents();
+                    Expect(!f.navFlow.HorizontalScroll.Visible && f.navButtons["focus"].Bottom <= f.navFlow.ClientSize.Height, "expanded tools fit");
                     foreach (var key in f.extraPages) Expect(f.navButtons[key].Visible, "reachable " + key);
                     f.more.PerformClick();
+                    f.ShowCheck(0,Program.ParseJson("{\"defender\":{\"available\":true,\"realtime_enabled\":true,\"antivirus_enabled\":true,\"signature_age_days\":18},\"update\":{\"available\":true,\"start_mode\":\"Manual\"},\"firewall\":{\"available\":true,\"all_on\":false},\"problems\":[\"病毒库已 18 天没更新\",\"防火墙未开启\"]}"));
+                    Expect(f.lblHomeSub.Text.Contains("防火墙") && !f.lblHomeVerdict.Text.Contains("病毒库"), "firewall takes priority");
+                    Expect(CleanHistoryText("{\"receipts\":[{\"status\":\"partial\",\"total_freed_bytes\":1073741824}],\"orphans\":[{}]}").Contains("部分完成"), "clean history");
+                    Expect(CleanHistoryText(null).Contains("未能读取"), "missing history");
                     f.ShowCheck(0,Program.ParseJson("{\"defender\":{\"available\":true,\"realtime_enabled\":true,\"antivirus_enabled\":true,\"signature_age_days\":18},\"update\":{\"available\":true,\"start_mode\":\"Manual\"},\"firewall\":{\"available\":true,\"all_on\":true},\"problems\":[\"病毒库已 18 天没更新\"]}"));
                     f.ShowCheck(1,Program.ParseJson("{\"total_bytes\":1073741824,\"items\":[]}"));
                     f.ShowCheck(2,Program.ParseJson("{\"items\":[{\"state\":\"enabled\"}]}"));
@@ -115,6 +121,7 @@ namespace Open365
                         foreach (var label in f.details)
                             Expect(label.Width >= Dpi.Px(220) && label.Right < label.Parent.Width-Dpi.Px(30),"result width "+w);
                         Expect(f.btnCheckup.Right <= f.btnCheckup.Parent.Width && f.btnCheckup.Top >= f.lblHomeSub.Bottom && f.btnCheckup.Left > f.btnAdvice.Right, "CTA bounds");
+                        Expect(f.sysRefresh.Parent.ClientRectangle.Contains(f.sysRefresh.Bounds), "refresh fits table");
                         f.Snapshot(args[0]+"-"+w+".jpg");
                     }
                     f.secBusy = true; // 切换页面时不向测试机发起真实检查

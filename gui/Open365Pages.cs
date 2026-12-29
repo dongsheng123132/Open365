@@ -399,17 +399,29 @@ namespace Open365
             flow.BackColor = Color.White;
             flow.Padding = new Padding(10, 10, 0, 0);
 
-            btnCleanRescan = MakeIconBtn(Glyph.Refresh, "重新扫描", 116, 32, false);
+            btnCleanRescan = MakeIconBtn(Glyph.Refresh, "重新扫描", 104, 32, false);
             btnCleanRescan.Name = "Open365.Gui.CleanerScan"; btnCleanRescan.AccessibleName = "Open365.Gui.CleanerScan";
             btnCleanRescan.Margin = new Padding(0, 0, 8, 0);
             btnCleanRescan.Click += delegate { LoadClean(); };
-            btnCleanRun = MakeIconBtn(Glyph.Broom, "预览清理", 132, 32, true);
+            btnCleanRun = MakeIconBtn(Glyph.Broom, "预览清理", 108, 32, true);
             btnCleanRun.Name = "Open365.Gui.CleanerApply"; btnCleanRun.AccessibleName = "Open365.Gui.CleanerApply";
             btnCleanRun.Margin = new Padding(0, 0, 8, 0);
             btnCleanRun.Enabled = false;
             btnCleanRun.Click += delegate { RunCleanSelected(); };
             flow.Controls.Add(btnCleanRescan);
             flow.Controls.Add(btnCleanRun);
+            var history = MakeBtn("清理记录", 86, 32, false);
+            history.Name = history.AccessibleName = "Open365.Gui.CleanerHistory";
+            history.Margin = new Padding(0);
+            history.Click += delegate {
+                history.Enabled = false;
+                Act("cleaner.history", "{\"limit\":5}", delegate(string json) {
+                    history.Enabled = true;
+                    MessageBox.Show(this, CleanHistoryText(json), "最近五次清理记录",
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                });
+            };
+            flow.Controls.Add(history);
 
             lblCleanInfo = new Label();
             lblCleanInfo.AutoSize = false; lblCleanInfo.AutoEllipsis = true; lblCleanInfo.TextAlign = ContentAlignment.MiddleRight;
@@ -417,7 +429,7 @@ namespace Open365
             lblCleanInfo.BackColor = Color.White;
             lblCleanInfo.Font = Theme.F(Theme.PtBody);
             flow.Dock = DockStyle.Left;
-            flow.Width = 276;
+            flow.Width = 328;
             lblCleanInfo.Dock = DockStyle.Fill;
             lblCleanInfo.Padding = new Padding(0, 0, 14, 0);
             lblCleanInfo.Text = "";
@@ -428,6 +440,29 @@ namespace Open365
 
             pageClean.Controls.Add(WrapInCard(gridClean));
             pageClean.Controls.Add(barCard);
+        }
+
+        static string CleanHistoryText(string json)
+        {
+            var data = Program.ParseJson(json);
+            var rows = Program.Arr(data, "receipts");
+            if (rows == null) return "未能读取清理记录，请重试。";
+            var lines = new List<string>();
+            foreach (var row in rows)
+            {
+                var receipt = row as Dictionary<string,object>;
+                DateTime time;
+                string date = DateTime.TryParse(Program.Str(receipt,"completed_at"), out time)
+                    ? time.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "时间未知";
+                var status = Program.Str(receipt,"status");
+                string result = status == "done" ? "已完成" : status == "partial" ? "部分完成" :
+                    status == "failed" ? "失败" : "状态未知";
+                lines.Add(date + "    " + result + "    释放 " + HumanSize(Program.Long(receipt,"total_freed_bytes")));
+            }
+            if (rows.Length == 0) lines.Add("暂无完整的清理记录。");
+            var orphans = Program.Arr(data,"orphans");
+            if (orphans != null && orphans.Length > 0) lines.Add("另有 " + orphans.Length + " 条记录不完整，未计入。");
+            return string.Join(Environment.NewLine, lines.ToArray());
         }
 
         void LoadClean()

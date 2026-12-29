@@ -440,6 +440,11 @@
                                       },
                         "bindings":  [
                                          {
+                                             "surface":  "desktop",
+                                             "target":  "gui:Open365.Gui.CleanerApply",
+                                             "test":  "tests/verify-action-parity.ps1"
+                                         },
+                                         {
                                              "surface":  "cli",
                                              "target":  "cli:open365.ps1 action run cleaner.plan -InputJson {\"keys\":\"\u003ckeys\u003e\"} -Json",
                                              "test":  "tests/verify-action-parity.ps1"
@@ -668,6 +673,11 @@
                                           "progress_events":  false
                                       },
                         "bindings":  [
+                                         {
+                                             "surface":  "desktop",
+                                             "target":  "gui:Open365.Gui.CleanerHistory",
+                                             "test":  "tests/verify-action-parity.ps1"
+                                         },
                                          {
                                              "surface":  "cli",
                                              "target":  "cli:open365.ps1 action run cleaner.history -Json",

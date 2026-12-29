@@ -274,6 +274,7 @@ function Get-Open365ActionRegistry {
                 [ordered]@{ name = 'requested_by'; arg = '-RequestedBy'; required = $false; verify_probe = 'action-parity-verify' }
             )
             bindings  = @(
+                (New-Open365Binding 'desktop' 'gui:Open365.Gui.CleanerApply' $guiTest),
                 (New-Open365Binding 'cli' 'cli:open365.ps1 action run cleaner.plan -InputJson {"keys":"<keys>"} -Json' $cliTest),
                 (New-Open365Binding 'legacy-cli' 'cli:always-json/engine/cleaner.ps1 plan -Json' $legacyTest)
             )
@@ -374,6 +375,7 @@ function Get-Open365ActionRegistry {
                 [ordered]@{ name = 'limit'; arg = '-Limit'; required = $false; verify_probe = 1 }
             )
             bindings  = @(
+                (New-Open365Binding 'desktop' 'gui:Open365.Gui.CleanerHistory' $guiTest),
                 (New-Open365Binding 'cli' 'cli:open365.ps1 action run cleaner.history -Json' $cliTest),
                 (New-Open365Binding 'legacy-cli' 'cli:always-json/engine/cleaner.ps1 history -Json' $legacyTest)
             )
