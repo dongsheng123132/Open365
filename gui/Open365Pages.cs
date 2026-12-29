@@ -1,6 +1,6 @@
 ﻿// Open365 管理中心 —— 新增图形页（ManagerForm 的另一半，partial class）
-//   电脑体检 —— 并行跑 安全/空间/启动项/网络 四项检查，算综合分 + 防护数值仪表，逐项给修复按钮。
-//   C 盘空间治理 —— 扫描结果列表 + 计划确认 + 按计划执行。
+//   电脑体检 —— 并行跑 安全/空间/启动项/网络 四项检查，逐项显示结果，逐项给修复按钮。
+//   磁盘清理 —— 扫描结果列表 + 计划确认 + 按计划执行。
 //   网络修复 —— 五项连通性亮灯 + 按病因给修复按钮。
 //   安全护盾 —— 三道防线逐行状态 + 单项开启 / 一键复位 / 快速查杀。
 //   软件卸载 —— 搜索 + 列表 + 行内 [卸载][查残留]。
@@ -264,232 +264,11 @@ namespace Open365
         // =====================================================================
         //  电脑体检（首页）
         // =====================================================================
-        Panel pageHome;
-        ScoreDial dial;
-        Label lblHomeVerdict, lblHomeSub;
-        Button btnCheckup;
-        FlowLayoutPanel homeIssues;
-        Label valGuard, valLines, valCleaned, valSig;
-        FlowLayoutPanel sysStats;
-        Label valSysSys, valSysCpu, valSysMem, valSysDisk, valSysUp;
-        internal bool homeRan;
-        bool sysLoaded, checkingUp;
-
-        void BuildHomePage()
-        {
-            pageHome = new Panel();
-            pageHome.Dock = DockStyle.Fill;
-            pageHome.BackColor = PageBg;
-
-            var top = new Panel();
-            top.Dock = DockStyle.Top;
-            top.Height = 172;
-            top.BackColor = PageBg;
-
-            dial = new ScoreDial();
-            dial.Size = new Size(158, 158);
-            dial.Location = new Point(10, 4);
-            dial.BackColor = PageBg;
-            top.Controls.Add(dial);
-
-            lblHomeVerdict = new Label();
-            lblHomeVerdict.Text = "点击「一键体检」全面检查电脑";
-            lblHomeVerdict.Font = Theme.FB(Theme.PtDisplay);
-            lblHomeVerdict.ForeColor = Theme.Text;
-            lblHomeVerdict.AutoSize = true;
-            lblHomeVerdict.Location = new Point(196, 22);
-            top.Controls.Add(lblHomeVerdict);
-
-            lblHomeSub = new Label();
-            lblHomeSub.Text = "安全防线 / 可治理空间 / 开机自启 / 网络连通，一次看全";
-            lblHomeSub.Font = Theme.F(Theme.PtBody);
-            lblHomeSub.ForeColor = Theme.TextSub;
-            lblHomeSub.AutoSize = true;
-            lblHomeSub.Location = new Point(198, 58);
-            top.Controls.Add(lblHomeSub);
-
-            btnCheckup = MakeIconBtn(Glyph.Health, "一键体检", 176, 44, true);
-            btnCheckup.Font = Theme.FB(Theme.PtStrong);
-            btnCheckup.Location = new Point(198, 92);
-            btnCheckup.Click += delegate { RunCheckup(); };
-            top.Controls.Add(btnCheckup);
-
-            // ---- 防护数值仪表（安全感来自真实数字：全部本机统计，不联网、不编造） ----
-            var stats = new FlowLayoutPanel();
-            stats.Dock = DockStyle.Top;
-            stats.Height = 84;
-            stats.BackColor = PageBg;
-            stats.Padding = new Padding(0, 6, 0, 2);
-            stats.Controls.Add(MakeTile("已守护本机", out valGuard));
-            stats.Controls.Add(MakeTile("安全防线开启", out valLines));
-            stats.Controls.Add(MakeTile("累计释放空间", out valCleaned));
-            stats.Controls.Add(MakeTile("病毒库更新", out valSig));
-
-            // ---- 系统概况（数据走影核动作核心 sysinfo.check —— 与 CLI/AI 同一个动作、同一份契约） ----
-            sysStats = new FlowLayoutPanel();
-            sysStats.Dock = DockStyle.Top;
-            sysStats.Height = 84;
-            sysStats.BackColor = PageBg;
-            sysStats.Padding = new Padding(0, 6, 0, 2);
-            sysStats.AccessibleName = "Open365.Gui.SysInfo";   // 影核绑定：GUI 按钮 ↔ 动作核心
-            var sysCap = new Label();
-            sysCap.Text = "系统概况";
-            sysCap.Font = Theme.FB(Theme.PtBody);
-            sysCap.ForeColor = Theme.TextSub;
-            sysCap.AutoSize = false;
-            sysCap.Size = new Size(64, 68);
-            sysCap.TextAlign = ContentAlignment.MiddleLeft;
-            sysStats.Controls.Add(sysCap);
-            // 影核绑定 + 真功能二合一：Label 的 AccessibleName 会被 UIA 忽略（返回 Text），
-            // 只有 Button/DataGridView 这类控件才暴露 AccessibleName —— 所以「刷新」做成按钮，
-            // 既能让自动化测试按 Open365.Gui.SysInfo 找到，用户也能手动刷新系统信息。
-            var btnSysRefresh = new RoundBtn();
-            btnSysRefresh.Text = "刷新";
-            btnSysRefresh.AccessibleName = "Open365.Gui.SysInfo";
-            btnSysRefresh.Font = Theme.F(Theme.PtCaption);
-            btnSysRefresh.Radius = 5;
-            btnSysRefresh.Size = new Size(52, 26);
-            btnSysRefresh.Margin = new Padding(Theme.S1, 21, 0, 0);
-            btnSysRefresh.Click += delegate { RefreshSysInfo(); };
-            sysStats.Controls.Add(btnSysRefresh);
-            sysStats.Controls.Add(MakeTile("操作系统", out valSysSys));
-            sysStats.Controls.Add(MakeTile("处理器", out valSysCpu));
-            sysStats.Controls.Add(MakeTile("内存", out valSysMem));
-            sysStats.Controls.Add(MakeTile("C 盘", out valSysDisk));
-            sysStats.Controls.Add(MakeTile("开机时长", out valSysUp));
-
-            // 两行数值卡片都按窗口宽度均分，永不换行 —— 换行 = 第二行被固定行高裁掉 = 数据消失
-            stats.WrapContents = false;
-            sysStats.WrapContents = false;
-            stats.Resize += delegate { FitTiles(stats); };
-            sysStats.Resize += delegate { FitTiles(sysStats); };
-
-            homeIssues = new FlowLayoutPanel();
-            homeIssues.Dock = DockStyle.Fill;
-            homeIssues.FlowDirection = FlowDirection.TopDown;
-            homeIssues.WrapContents = false;
-            homeIssues.AutoScroll = true;
-            homeIssues.BackColor = PageBg;
-            homeIssues.Padding = new Padding(0, 6, 0, 0);
-            homeIssues.Resize += delegate
-            {
-                foreach (Control c in homeIssues.Controls)
-                    c.Width = Math.Max(Dpi.Px(320), homeIssues.ClientSize.Width - Dpi.Px(25));
-            };
-
-            pageHome.Controls.Add(homeIssues);
-            pageHome.Controls.Add(sysStats);
-            pageHome.Controls.Add(stats);
-            pageHome.Controls.Add(top);
-            UpdateStatTiles(-1, -1);
-        }
-
-        /// 把一行数值卡片按可用宽度均分。
-        ///
-        /// FlowLayoutPanel 装不下就换行，而这两行的高度是写死的 84 —— 第二行直接被裁掉。
-        /// 「系统概况」有 5 块卡片（+ 标题 + 刷新按钮），固定宽 180 时总宽超出可用区，
-        /// 于是「C 盘 / 开机时长」两项常年隐身。这里按剩余宽度均分给卡片，永远排成一行。
-        /// 非卡片的子项（标题标签、刷新按钮）按自身宽度占位，不参与均分。
-        static void FitTiles(FlowLayoutPanel host)
-        {
-            if (host == null || host.ClientSize.Width <= 0) return;
-            int avail = host.ClientSize.Width - host.Padding.Horizontal;
-            int used = 0, tiles = 0;
-            foreach (Control c in host.Controls)
-            {
-                used += c.Margin.Horizontal;
-                if (c is Card) tiles++; else used += c.Width;
-            }
-            if (tiles == 0) return;
-            int w = (avail - used) / tiles;
-            int min = Dpi.Px(96);
-            if (w < min) w = min;
-            foreach (Control c in host.Controls)
-                if (c is Card) c.Width = w;
-        }
-
-        Panel MakeTile(string caption, out Label val)
-        {
-            var p = new Card();
-            p.Size = new Size(180, 68);
-            p.Margin = new Padding(2, 0, Theme.S2, 2);
-            // 不用 AutoSize：高 DPI 缩放下 AutoSize 标签会按缩放后的字体重算高度，
-            // 可能超过与下方说明文字的固定间距而重叠。固定高度让「位置 + 高度」按同一
-            // 比例缩放，彻底消除数字压住说明文字的问题。
-            val = new Label();
-            val.Text = "—";
-            val.Font = Theme.FB(Theme.PtTitle);
-            val.ForeColor = Accent;
-            val.BackColor = Color.White;
-            val.AutoSize = false;
-            val.Size = new Size(152, 28);
-            val.TextAlign = ContentAlignment.MiddleLeft;
-            val.Location = new Point(14, 8);
-            // FitTiles 会按窗口宽度改卡片宽度，里面的标签得跟着缩，否则文字越界画到卡片外
-            val.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            var cap = new Label();
-            cap.Text = caption;
-            cap.Font = Theme.F(Theme.PtCaption);
-            cap.ForeColor = Theme.TextSub;
-            cap.BackColor = Color.White;
-            cap.AutoSize = false;
-            cap.Size = new Size(150, 18);
-            cap.TextAlign = ContentAlignment.MiddleLeft;
-            cap.Location = new Point(15, 40);
-            cap.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            p.Controls.Add(val);
-            p.Controls.Add(cap);
-            return p;
-        }
-
-        // lines / sigAge 传 -1 表示"还没体检，保持 —"
-        void UpdateStatTiles(int lines, int sigAge)
-        {
-            valGuard.Text = LocalStats.GuardDays + " 天";
-            long cb = LocalStats.CleanedBytes;
-            valCleaned.Text = (cb > 0) ? HumanSize(cb) : "0 MB";
-            if (lines >= 0)
-            {
-                valLines.Text = lines + " / 3";
-                valLines.ForeColor = (lines == 3) ? OkGreen : WarnOrange;
-            }
-            if (sigAge >= 0)
-            {
-                valSig.Text = (sigAge == 0) ? "今天" : (sigAge + " 天前");
-                valSig.ForeColor = (sigAge <= 7) ? OkGreen : WarnOrange;
-            }
-        }
-
-        // ---- 系统概况：后台跑影核动作 sysinfo.check，只跑一次（每次打开首页复用） ----
-        void LoadSysInfo()
-        {
-            if (sysLoaded) return;
-            sysLoaded = true;
-            RunSysInfoAsync();
-        }
-
-        // 「刷新」按钮：重新读一次系统信息（跑的还是同一个动作 sysinfo.check）
-        void RefreshSysInfo()
-        {
-            RunSysInfoAsync();
-        }
-
-        void RunSysInfoAsync()
-        {
-            var th = new Thread(() =>
-            {
-                string j = Program.RunAction("sysinfo.check", null, false);
-                try { BeginInvoke((Action)(() => PopulateSysInfo(j))); } catch { }
-            });
-            th.IsBackground = true;
-            th.Start();
-        }
-
         void PopulateSysInfo(string json)
         {
             var d = Program.ParseJson(json);
             if (d == null) return;
-            var tip = new ToolTip();   // Label 没有 ToolTipText，悬停说明统一走 ToolTip 组件
+            var tip = homeTips;   // Label 没有 ToolTipText，悬停说明统一走 ToolTip 组件
 
             var sys = (d.ContainsKey("system") ? d["system"] : null) as Dictionary<string, object>;
             var cpu = (d.ContainsKey("cpu") ? d["cpu"] : null) as Dictionary<string, object>;
@@ -500,7 +279,7 @@ namespace Open365
             if (sys != null)
             {
                 string pn = Program.Str(sys, "product_name");
-                if (pn.Length > 12) pn = pn.Substring(0, 12);
+                if (pn.StartsWith("Windows Server")) pn = pn.Replace("Windows Server", "Server");
                 valSysSys.Text = pn;
                 tip.SetToolTip(valSysSys, Program.Str(sys, "product_name") + " · " + Program.Str(sys, "display_version")
                     + " (build " + Program.Str(sys, "build") + ")");
@@ -512,7 +291,7 @@ namespace Open365
                 string cn = Program.Str(cpu, "name");
                 var m = System.Text.RegularExpressions.Regex.Match(cn, @"(i[3-9][A-Za-z0-9\-]+|Ryzen[^\s]+)");
                 string shortName = m.Success ? m.Groups[1].Value : cn;
-                if (shortName.Length > 14) shortName = shortName.Substring(0, 14);
+                shortName = shortName.Replace("(R)", "").Replace("(TM)", "");
                 valSysCpu.Text = shortName;
                 tip.SetToolTip(valSysCpu, cn + " · " + Program.Str(cpu, "cores") + " 核 / " + Program.Str(cpu, "logical") + " 线程");
             }
@@ -538,7 +317,7 @@ namespace Open365
                     var it = o as Dictionary<string, object>;
                     if (it != null && Program.Str(it, "drive") == "C:") { c = it; break; }
                 }
-                if (c == null) c = disks[0] as Dictionary<string, object>;
+
                 if (c != null)
                 {
                     double total = Program.Dbl(c, "total_bytes"), free = Program.Dbl(c, "free_bytes");
@@ -565,175 +344,8 @@ namespace Open365
             return g.ToString("F" + keep);
         }
 
-        void RunCheckup()
-        {
-            if (checkingUp) return;
-            checkingUp = true; homeRan = true;
-            btnCheckup.Enabled = false; btnCheckup.Text = " 体检中…";
-            dial.ResetToBlank();
-            lblHomeVerdict.Text = "正在全面体检…";
-            lblHomeSub.Text = "并行检查：安全 / 空间 / 启动项 / 网络（约 10~20 秒）";
-            homeIssues.Controls.Clear();
-
-            var res = new string[4];
-            var done = new int[1];
-            // 体检并行跑四个 ActionParity 只读动作（与 CLI / AI 同一批 Action ID）
-            string[] jobs = new string[]
-            {
-                "security.check",
-                "cleaner.scan",
-                "startup.list",
-                "network.diagnose"
-            };
-            for (int i = 0; i < jobs.Length; i++)
-            {
-                int idx = i;
-                var th = new Thread(delegate ()
-                {
-                    res[idx] = Program.RunAction(jobs[idx], null, false);
-                    bool all;
-                    lock (done) { done[0]++; all = (done[0] == 4); }
-                    try
-                    {
-                        BeginInvoke((Action)(delegate
-                        {
-                            lblHomeSub.Text = "已完成 " + done[0] + " / 4 项检查…";
-                            if (all) FinishCheckup(res);
-                        }));
-                    }
-                    catch { }
-                });
-                th.IsBackground = true;
-                th.Start();
-            }
-        }
-
-        void FinishCheckup(string[] res)
-        {
-            checkingUp = false;
-            btnCheckup.Enabled = true; btnCheckup.Text = " 重新体检";
-
-            var sec = Program.ParseJson(res[0]);
-            var cln = Program.ParseJson(res[1]);
-            var stp = Program.ParseJson(res[2]);
-            var netd = Program.ParseJson(res[3]);
-            int score = 100, issueCount = 0;
-            bool hasSpaceOpportunity = false;
-
-            // 1) 安全防线
-            var probs = Program.Arr(sec, "problems");
-            int np = (probs == null) ? 0 : probs.Length;
-            if (sec == null)
-            {
-                AddIssue(Glyph.Shield, WarnOrange, "安全状态读取失败（可点「安全护盾」页重试）", "去看看", delegate { ShowPage("security"); });
-            }
-            else if (np > 0)
-            {
-                score -= Math.Min(np, 4) * 12; issueCount++;
-                AddIssue(Glyph.Shield, BadRed, "安全防线有 " + np + " 处隐患（实时杀毒 / 防火墙 / 系统更新）", "去修复",
-                    delegate { ShowPage("security"); });
-            }
-
-            // 2) 可治理空间只作为可选优化机会，不代表电脑不健康，也不扣分。
-            long jb = Program.Long(cln, "total_bytes");
-            string jh = Program.Str(cln, "total_human");
-            if (jb > 0)
-            {
-                hasSpaceOpportunity = true;
-                AddIssue(Glyph.Broom, Theme.Brand, "可治理空间 " + jh + "（可选优化，不影响健康分）", "去治理",
-                    delegate { ShowPage("clean"); });
-            }
-
-            // 3) 开机自启数量
-            var items = Program.Arr(stp, "items");
-            int enabled = 0;
-            if (items != null)
-                foreach (var o in items)
-                {
-                    var it = o as Dictionary<string, object>;
-                    if (it != null && Program.Str(it, "state") == "enabled") enabled++;
-                }
-            if (enabled > 12) { score -= 8; issueCount++; AddIssue(Glyph.Power, WarnOrange, "开机自启动多达 " + enabled + " 项，可能拖慢开机", "去管理", delegate { ShowPage("startup"); }); }
-            else if (enabled > 8) { score -= 4; issueCount++; AddIssue(Glyph.Power, WarnOrange, "开机自启动有 " + enabled + " 项，可酌情精简", "去管理", delegate { ShowPage("startup"); }); }
-
-            // 4) 网络
-            string sug = Program.Str(netd, "suggestion");
-            if (netd != null && sug != "none" && sug != "")
-            {
-                score -= 20; issueCount++;
-                AddIssue(Glyph.Wifi, BadRed, Program.Str(netd, "verdict"), "去修复", delegate { ShowPage("net"); });
-            }
-
-            if (score < 20) score = 20;
-            Color ringColor = (score >= 90) ? OkGreen : (score >= 60 ? WarnOrange : BadRed);
-            dial.AnimateTo(score, ringColor);
-
-            // ---- 防护数值仪表 ----
-            int lines = 0;
-            var def = Program.Obj(sec, "defender");
-            var fw = Program.Obj(sec, "firewall");
-            var up = Program.Obj(sec, "update");
-            if (Program.Bool(def, "available") && Program.Bool(def, "realtime_enabled")) lines++;
-            if (Program.Bool(fw, "all_on")) lines++;
-            if (Program.Bool(up, "available") && Program.Str(up, "start_mode") != "Disabled") lines++;
-            int sigAge = Program.Bool(def, "available") ? Program.Int(def, "signature_age_days") : -1;
-            UpdateStatTiles(lines, sigAge);
-
-            lblHomeVerdict.Text =
-                (score >= 90) ? "电脑状态极佳" :
-                (score >= 75) ? "状态良好，可再优化" :
-                (score >= 60) ? "发现一些问题，建议处理" : "问题较多，建议立即处理";
-            lblHomeSub.Text = "体检完成 " + DateTime.Now.ToString("HH:mm") +
-                " · 已连续守护 " + LocalStats.GuardDays + " 天" +
-                (issueCount > 0 ? " · 发现 " + issueCount + " 类问题，点右侧按钮逐项处理" :
-                 (hasSpaceOpportunity ? " · 没有发现扣分项，另有可选空间优化" : " · 一切正常"));
-            if (issueCount == 0 && !hasSpaceOpportunity)
-                AddIssue(Glyph.Check, OkGreen, "太棒了！安全、空间、启动项、网络全部正常。", null, null);
-            else if (issueCount == 0)
-                AddIssue(Glyph.Check, OkGreen, "空间治理是可选优化，不计入问题数，也不影响健康分。", null, null);
-        }
-
-        void AddIssue(string glyph, Color glyphColor, string text, string btnText, Action act)
-        {
-            // 体检结果行是「窗体缩放之后」才建的，Form.Scale() 早跑完了 ——
-            // 这里每个尺寸都得自己过 Dpi.Px，否则高 DPI 下这一片又缩回 96 DPI 的大小。
-            var row = new Card();
-            row.Height = Dpi.Px(52);
-            row.Width = Math.Max(Dpi.Px(320), homeIssues.ClientSize.Width - Dpi.Px(25));
-            row.Margin = new Padding(Dpi.Px(2), 0, 0, Dpi.Px(9));
-
-            var ic = new PictureBox();
-            ic.Image = Program.MdlIcon(glyph, glyphColor, 18);   // MdlIcon 自己缩，别再乘
-            ic.Size = new Size(Dpi.Px(22), Dpi.Px(22));
-            ic.BackColor = Color.White;
-            ic.Location = new Point(Dpi.Px(15), Dpi.Px(15));
-            row.Controls.Add(ic);
-
-            var lbl = new Label();
-            lbl.Text = text;
-            lbl.Font = Theme.F(Theme.PtBody);
-            lbl.ForeColor = Theme.Text;
-            lbl.BackColor = Color.White;
-            lbl.AutoSize = false;
-            lbl.AutoEllipsis = true;
-            lbl.Location = new Point(Dpi.Px(49), Dpi.Px(17));
-            lbl.Size = new Size(row.Width - Dpi.Px(180), Dpi.Px(20));
-            lbl.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
-            row.Controls.Add(lbl);
-
-            if (btnText != null)
-            {
-                var b = MakeBtn(btnText, Dpi.Px(100), Dpi.Px(30), false);
-                b.Location = new Point(row.Width - Dpi.Px(116), Dpi.Px(11));
-                b.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-                b.Click += delegate { act(); };
-                row.Controls.Add(b);
-            }
-            homeIssues.Controls.Add(row);
-        }
-
         // =====================================================================
-        //  C 盘空间治理
+        //  磁盘清理
         // =====================================================================
         Panel pageClean;
         DataGridView gridClean;
@@ -754,10 +366,19 @@ namespace Open365
             gridClean.Columns.Add(chk);
             var c1 = TextCol("owner", "归属", 17); c1.ReadOnly = true; gridClean.Columns.Add(c1);
             var c2 = TextCol("name", "空间类型", 21); c2.ReadOnly = true; gridClean.Columns.Add(c2);
-            var c3 = TextCol("lifecycle", "生命周期", 15); c3.ReadOnly = true; gridClean.Columns.Add(c3);
+            var c3 = TextCol("lifecycle", "文件用途", 15); c3.ReadOnly = true; gridClean.Columns.Add(c3);
             var c4 = TextCol("risk", "风险", 7); c4.ReadOnly = true; gridClean.Columns.Add(c4);
             var c5 = TextCol("recovery", "恢复方式", 22); c5.ReadOnly = true; gridClean.Columns.Add(c5);
             var c6 = TextCol("human", "可释放", 11); c6.ReadOnly = true; gridClean.Columns.Add(c6);
+            // 窄屏保留容量单位与风险列，不让排序箭头挤掉标题。
+            gridClean.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
+            gridClean.DefaultCellStyle.Padding = new Padding(Dpi.Px(3), 0, Dpi.Px(3), 0);
+            foreach (DataGridViewColumn column in gridClean.Columns)
+                column.SortMode = DataGridViewColumnSortMode.NotSortable;
+            chk.MinimumWidth = Dpi.Px(44);
+            c4.MinimumWidth = Dpi.Px(48);
+            c6.MinimumWidth = Dpi.Px(98);
+            c6.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             gridClean.Columns.Add(HiddenCol("key"));
             gridClean.Columns.Add(HiddenCol("bytes"));
             gridClean.CurrentCellDirtyStateChanged += delegate
@@ -782,7 +403,7 @@ namespace Open365
             btnCleanRescan.Name = "Open365.Gui.CleanerScan"; btnCleanRescan.AccessibleName = "Open365.Gui.CleanerScan";
             btnCleanRescan.Margin = new Padding(0, 0, 8, 0);
             btnCleanRescan.Click += delegate { LoadClean(); };
-            btnCleanRun = MakeIconBtn(Glyph.Broom, "清理选中项", 132, 32, true);
+            btnCleanRun = MakeIconBtn(Glyph.Broom, "预览清理", 132, 32, true);
             btnCleanRun.Name = "Open365.Gui.CleanerApply"; btnCleanRun.AccessibleName = "Open365.Gui.CleanerApply";
             btnCleanRun.Margin = new Padding(0, 0, 8, 0);
             btnCleanRun.Enabled = false;
@@ -791,16 +412,19 @@ namespace Open365
             flow.Controls.Add(btnCleanRun);
 
             lblCleanInfo = new Label();
-            lblCleanInfo.AutoSize = true;
+            lblCleanInfo.AutoSize = false; lblCleanInfo.AutoEllipsis = true; lblCleanInfo.TextAlign = ContentAlignment.MiddleRight;
             lblCleanInfo.ForeColor = Theme.TextSub;
             lblCleanInfo.BackColor = Color.White;
             lblCleanInfo.Font = Theme.F(Theme.PtBody);
-            lblCleanInfo.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+            flow.Dock = DockStyle.Left;
+            flow.Width = 276;
+            lblCleanInfo.Dock = DockStyle.Fill;
+            lblCleanInfo.Padding = new Padding(0, 0, 14, 0);
             lblCleanInfo.Text = "";
 
             barCard.Controls.Add(bar);
-            barCard.Controls.Add(lblCleanInfo);
-            barCard.Resize += delegate { lblCleanInfo.Location = new Point(barCard.Width - lblCleanInfo.Width - Dpi.Px(18), Dpi.Px(18)); };
+            bar.Controls.Add(lblCleanInfo);
+            lblCleanInfo.BringToFront();
 
             pageClean.Controls.Add(WrapInCard(gridClean));
             pageClean.Controls.Add(barCard);
@@ -815,8 +439,9 @@ namespace Open365
             gridClean.Rows.Clear();
             Act("cleaner.scan", null, delegate (string j)
             {
-                cleanBusy = false; btnCleanRescan.Enabled = true;
+                cleanBusy = false; gridClean.Enabled = true; btnCleanRescan.Enabled = true;
                 var d = Program.ParseJson(j);
+                ShowCheck(1, d);
                 var items = Program.Arr(d, "items");
                 if (items == null) { lblCleanInfo.Text = "扫描失败，请点「重新扫描」"; return; }
                 int rows = 0;
@@ -830,7 +455,8 @@ namespace Open365
                     if (bytes == 0) bytes = Program.Long(it, "bytes");
                     if (bytes <= 0) continue;
                     string key = Program.Str(it, "key");
-                    bool def = Program.Bool(policy, "default_selected");
+                    bool selectable = Program.Bool(policy, "executable");
+                    bool def = selectable && Program.Bool(policy, "default_selected");
                     string risk = Program.Str(policy, "risk");
                     string human = Program.Str(it, "human");
                     if (human.Length == 0) human = HumanSize(bytes);
@@ -838,12 +464,17 @@ namespace Open365
                         Program.Str(policy, "owner"), Program.Str(it, "name"),
                         CleanLifecycleText(Program.Str(policy, "lifecycle")), CleanRiskText(risk),
                         CleanRecoveryText(Program.Str(policy, "recovery_mode")), human, key, bytes.ToString());
+                    if (!selectable)
+                    {
+                        gridClean.Rows[rowIndex].Cells["chk"].ReadOnly = true;
+                        gridClean.Rows[rowIndex].Cells["recovery"].Value = "仅查看，不清理";
+                        gridClean.Rows[rowIndex].DefaultCellStyle.ForeColor = Theme.TextSub;
+                    }
                     gridClean.Rows[rowIndex].Cells["risk"].Style.ForeColor =
                         (risk == "high") ? Theme.Bad : (risk == "medium" ? Theme.Warn : Theme.TextSub);
                     rows++;
                 }
-                if (rows == 0) { lblCleanInfo.Text = "当前没有可治理空间"; return; }
-                btnCleanRun.Enabled = true;
+                if (rows == 0) { lblCleanInfo.Text = "没有可清理的文件"; return; }
                 UpdateCleanInfo();
             });
         }
@@ -857,7 +488,7 @@ namespace Open365
                 case "performance-state": return "性能状态";
                 case "update-staging": return "更新暂存";
                 case "diagnostic-evidence": return "诊断证据";
-                case "user-recovery-buffer": return "用户回收缓冲";
+                case "user-recovery-buffer": return "回收站";
                 default: return value;
             }
         }
@@ -878,7 +509,7 @@ namespace Open365
             switch (value)
             {
                 case "restore": return "可还原";
-                case "regenerate": return "可重建（非还原）";
+                case "regenerate": return "可重新生成";
                 case "none": return "不可恢复";
                 case "re-download": return "需重新下载";
                 default: return value;
@@ -894,7 +525,8 @@ namespace Open365
                 total += b;
                 if (r.Cells["chk"].Value is bool && (bool)r.Cells["chk"].Value) { sel += b; nSel++; }
             }
-            lblCleanInfo.Text = "已选 " + nSel + " 类 · 预计 " + HumanSize(sel) + " / 共可治理 " + HumanSize(total);
+            btnCleanRun.Enabled = !cleanBusy && nSel > 0;
+            lblCleanInfo.Text = "已选 " + nSel + " 类 · 预计 " + HumanSize(sel) + " / 扫描到 " + HumanSize(total);
         }
 
         static string HumanSize(long b)
@@ -916,48 +548,49 @@ namespace Open365
             }
             if (keys.Count == 0)
             {
-                MessageBox.Show(this, "请先勾选要治理的空间类型。", "Open365", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, "请先勾选要清理的文件。", "Open365", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             string selectedKeys = string.Join(",", keys.ToArray());
             cleanBusy = true;
-            lblCleanInfo.Text = "正在生成治理计划…";
+            gridClean.Enabled = false;
+            lblCleanInfo.Text = "正在生成清理预览…";
             btnCleanRun.Enabled = false; btnCleanRescan.Enabled = false;
             Act("cleaner.plan", Program.JsonInput("keys", selectedKeys, "requested_by", "open365-gui"),
                 delegate (Dictionary<string, object> plan, Dictionary<string, object> planError)
             {
                 if (plan == null)
                 {
-                    cleanBusy = false; btnCleanRun.Enabled = true; btnCleanRescan.Enabled = true;
-                    lblCleanInfo.Text = "治理计划生成失败";
+                    cleanBusy = false; gridClean.Enabled = true; btnCleanRun.Enabled = true; btnCleanRescan.Enabled = true;
+                    lblCleanInfo.Text = "清理预览生成失败";
                     MessageBox.Show(this, CleanActionError(planError), "Open365",
                         MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
 
                 string confirmation = BuildCleanPlanConfirmation(plan);
-                if (MessageBox.Show(this, confirmation, "C 盘空间治理计划",
-                        MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK)
+                if (MessageBox.Show(this, confirmation, "磁盘清理计划",
+                        MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
                 {
-                    cleanBusy = false; btnCleanRun.Enabled = true; btnCleanRescan.Enabled = true;
+                    cleanBusy = false; gridClean.Enabled = true; btnCleanRun.Enabled = true; btnCleanRescan.Enabled = true;
                     UpdateCleanInfo();
                     return;
                 }
 
                 string planId = Program.Str(plan, "plan_id");
                 string requestId = Guid.NewGuid().ToString("N");
-                lblCleanInfo.Text = "正在按计划治理空间…";
+                lblCleanInfo.Text = "正在清理选中的文件…";
                 ActC("cleaner.apply", Program.JsonInput(
                     "keys", selectedKeys, "plan_id", planId, "request_id", requestId,
                     "requested_by", "open365-gui"),
                     delegate (Dictionary<string, object> result, Dictionary<string, object> applyError)
                 {
-                    cleanBusy = false;
+                    cleanBusy = false; gridClean.Enabled = true;
                     btnCleanRescan.Enabled = true;
                     if (result == null)
                     {
                         btnCleanRun.Enabled = true;
-                        lblCleanInfo.Text = "空间治理未能执行";
+                        lblCleanInfo.Text = "未能完成清理";
                         MessageBox.Show(this, CleanActionError(applyError), "Open365",
                             MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         return;
@@ -968,7 +601,7 @@ namespace Open365
                     if ((status == "done" || status == "partial") && freedBytes > 0)
                     {
                         LocalStats.AddCleaned(freedBytes);
-                        UpdateStatTiles(-1, -1);
+                        InvalidateCheck(1);
                     }
                     string summary = BuildCleanApplySummary(result);
                     MessageBoxIcon icon = (status == "done" || status == "replayed")
@@ -982,11 +615,10 @@ namespace Open365
         string BuildCleanPlanConfirmation(Dictionary<string, object> plan)
         {
             var sb = new System.Text.StringBuilder();
-            string planId = Program.Str(plan, "plan_id");
             string estimated = Program.Str(plan, "estimated_human");
             if (estimated.Length == 0) estimated = HumanSize(Program.Long(plan, "estimated_bytes"));
             var risk = Program.Obj(plan, "risk_summary");
-            sb.AppendLine("计划 ID：" + planId);
+
             sb.AppendLine("预计释放：" + estimated);
             sb.AppendLine("风险分组：低 " + Program.Int(risk, "low") + " 项 / 中 " +
                 Program.Int(risk, "medium") + " 项 / 高 " + Program.Int(risk, "high") + " 项");
@@ -1048,10 +680,10 @@ namespace Open365
             else if (status == "partial")
                 sb.AppendLine("部分完成：已释放 " + freed + "，" + unhandled + " 项未能处理。");
             else if (status == "failed")
-                sb.AppendLine("治理失败。\n状态码：failed\n已释放：" + freed);
+                sb.AppendLine("清理失败。\n状态码：failed\n已释放：" + freed);
             else if (status == "replayed")
                 sb.AppendLine("该请求已执行过，返回原收据。\n原收据记录释放：" + freed);
-            else sb.AppendLine("治理返回了未知状态：" + status);
+            else sb.AppendLine("未能确认清理结果：" + status);
 
             if (failures != null && failures.Length > 0)
             {
@@ -1112,7 +744,6 @@ namespace Open365
         Label netWeb, netDns, netInet, netGw, netProxy, lblNetVerdict;
         Button btnNetCheck, btnNetFix, btnNetProxy, btnNetSetDns, btnNetFlush;
         string netSuggestion = "";
-        internal bool netRan;
         bool netBusy;
 
         void BuildNetPage()
@@ -1194,7 +825,7 @@ namespace Open365
         void LoadNet()
         {
             if (netBusy) return;
-            netBusy = true; netRan = true;
+            netBusy = true;
             btnNetCheck.Enabled = false; btnNetFix.Visible = false;
             netWeb.Text = netDns.Text = netInet.Text = netGw.Text = netProxy.Text = "… 检测中";
             netWeb.ForeColor = netDns.ForeColor = netInet.ForeColor = netGw.ForeColor = netProxy.ForeColor = Theme.TextSub;
@@ -1203,6 +834,7 @@ namespace Open365
             {
                 netBusy = false; btnNetCheck.Enabled = true;
                 var d = Program.ParseJson(j);
+                ShowCheck(3, d);
                 if (d == null)
                 {
                     netWeb.Text = netDns.Text = netInet.Text = netGw.Text = netProxy.Text = "读取失败";
@@ -1233,10 +865,15 @@ namespace Open365
         void FixNet(string action)
         {
             if (netBusy || string.IsNullOrEmpty(action) || action == "none") return;
-            if (action == "repair-all" &&
-                MessageBox.Show(this, "一键全修复会重置 Winsock / TCP-IP、清 DNS、重取 IP、清代理。\n修复后需要【重启电脑】才完全生效。\n\n继续吗？",
-                    "网络修复", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            string change = action == "flush-dns" ? "将清空本机的 DNS 缓存。" :
+                action == "clear-proxy" ? "将关闭系统代理，可能影响公司网络或需要代理的应用。" :
+                action == "set-dns" ? "将修改 DNS 设置，可能影响内网域名解析。" :
+                "将重置 Winsock 和 TCP/IP、更新 IP 并清除代理。网络会中断，可能需要重启。";
+            if (MessageBox.Show(this, change + "\n请先记录原设置。远程连接时建议取消。继续吗？",
+                "确认网络更改", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
 
+            InvalidateCheck(3);
             netBusy = true;
             btnNetCheck.Enabled = false; btnNetFix.Enabled = false;
             lblNetVerdict.Text = "正在修复…";
@@ -1246,7 +883,8 @@ namespace Open365
                 netBusy = false;
                 btnNetCheck.Enabled = true; btnNetFix.Enabled = true;
                 var d = Program.ParseJson(j);
-                if (d != null && Program.Bool(d, "ok")) LocalStats.IncFixes();
+                if (!Program.Bool(d, "ok"))
+                    MessageBox.Show(this, "未能确认修复成功，将重新检测连接。", "网络修复");
                 if (d != null && Program.Bool(d, "reboot_required"))
                     MessageBox.Show(this, "已执行修复。\n\nWinsock / TCP-IP 重置需要【重启电脑】后才生效，\n请重启后再试浏览器。",
                         "Open365", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -1269,8 +907,8 @@ namespace Open365
             pageSecurity.Dock = DockStyle.Fill;
             pageSecurity.BackColor = PageBg;
 
-            var headerCard = MakePageHeaderCard("安全三道防线",
-                "实时杀毒 / 防火墙 / 系统更新 · 体检与一键复位");
+            var headerCard = MakePageHeaderCard("Windows 防护状态",
+                "检查系统防护设置。快速扫描由 Microsoft Defender 执行。");
 
             FlowLayoutPanel body;
             var statusCard = MakeFlowCard(out body, 214);
@@ -1306,10 +944,10 @@ namespace Open365
             btnSecCheck.Name = "Open365.Gui.SecurityCheck"; btnSecCheck.AccessibleName = "Open365.Gui.SecurityCheck";
             btnSecCheck.Margin = new Padding(0, 0, 8, 0);
             btnSecCheck.Click += delegate { LoadSecurity(); };
-            btnSecAll = MakeIconBtn(Glyph.Shield, "一键复位三道防线", 172, 32, true);
+            btnSecAll = MakeIconBtn(Glyph.Shield, "恢复系统防护", 172, 32, false);
             btnSecAll.Margin = new Padding(0, 0, 24, 0);
             btnSecAll.Click += delegate { SecAction("enable-all", "正在复位（Defender + 防火墙 + 更新）…"); };
-            btnSecScan = MakeBtn("快速查杀", 92, 32, false);
+            btnSecScan = MakeBtn("快速扫描", 100, 32, true);
             btnSecScan.Margin = new Padding(0, 0, 8, 0);
             btnSecScan.Click += delegate
             {
@@ -1332,7 +970,7 @@ namespace Open365
         {
             if (secBusy) return;
             secBusy = true;
-            btnSecCheck.Enabled = false;
+            btnSecAll.Enabled = btnSecScan.Enabled = btnSecSig.Enabled = btnSecCheck.Enabled = false;
             secRt.Text = secAv.Text = secSig.Text = secFw.Text = secWu.Text = "… 检测中";
             secRt.ForeColor = secAv.ForeColor = secSig.ForeColor = secFw.ForeColor = secWu.ForeColor = Theme.TextSub;
             fixRt.Visible = fixAv.Visible = fixSig.Visible = fixFw.Visible = fixWu.Visible = false;
@@ -1341,7 +979,11 @@ namespace Open365
             {
                 secBusy = false; btnSecCheck.Enabled = true;
                 var d = Program.ParseJson(j);
-                if (d == null) { secRt.Text = "读取失败，请重试"; return; }
+                ShowCheck(0, d);
+                if (d == null) {
+                    secRt.Text = secAv.Text = secSig.Text = secFw.Text = secWu.Text = "未确认，请重新检测";
+                    return;
+                }
                 var def = Program.Obj(d, "defender");
                 var fw = Program.Obj(d, "firewall");
                 var up = Program.Obj(d, "update");
@@ -1349,23 +991,25 @@ namespace Open365
                 if (Program.Bool(def, "available"))
                 {
                     bool rt = Program.Bool(def, "realtime_enabled");
-                    SetVal(secRt, rt, "已开启", "已关闭（裸奔风险）");
-                    fixRt.Visible = !rt;
+                    SetVal(secRt, rt, "已开启", "未开启，请核对防护提供程序");
+                    fixRt.Visible = !rt && Program.Bool(def, "antivirus_enabled");
                     bool av = Program.Bool(def, "antivirus_enabled");
                     SetVal(secAv, av, "已启用", "未启用");
-                    fixAv.Visible = !av;
+                    fixAv.Visible = false;
+                    btnSecScan.Enabled = btnSecSig.Enabled = av;
                     int age = Program.Int(def, "signature_age_days");
                     bool fresh = age <= 7;
                     secSig.Text = fresh ? ("√ " + (age == 0 ? "今天已更新" : age + " 天前更新")) : ("! 已 " + age + " 天未更新");
                     secSig.ForeColor = fresh ? OkGreen : WarnOrange;
-                    fixSig.Visible = !fresh;
+                    fixSig.Visible = !fresh && av;
+                    if (age < 0) { secSig.Text = "更新时间未知"; secSig.ForeColor = WarnOrange; }
                 }
                 else
                 {
-                    secRt.Text = secAv.Text = "? 读不到（可能被第三方杀软接管）";
+                    secRt.Text = secAv.Text = "? 未确认，请查看 Windows 安全中心";
                     secRt.ForeColor = secAv.ForeColor = WarnOrange;
                     secSig.Text = "—"; secSig.ForeColor = Theme.TextSub;
-                    fixRt.Visible = true;
+                    fixRt.Visible = false;
                 }
 
                 if (Program.Bool(fw, "available"))
@@ -1397,6 +1041,9 @@ namespace Open365
 
                 var probs = Program.Arr(d, "problems");
                 int np = (probs == null) ? 0 : probs.Length;
+                btnSecAll.Enabled = Program.Bool(def,"antivirus_enabled") && Program.Bool(fw,"available") &&
+                    Program.Bool(up,"available") && (!Program.Bool(def,"realtime_enabled") ||
+                    !Program.Bool(fw,"all_on") || Program.Str(up,"start_mode") == "Disabled");
                 lblSecVerdict.Text = (np == 0 ? "√ " : "! ") + Program.Str(d, "verdict");
                 lblSecVerdict.ForeColor = (np == 0) ? OkGreen : Theme.WarnInk;
                 lblSecVerdict.BackColor = (np == 0) ? Theme.BrandSoft : Theme.WarnBg;
@@ -1407,6 +1054,17 @@ namespace Open365
         void SecAction(string action, string busyText)
         {
             if (secBusy) return;
+            if (action.StartsWith("enable-"))
+            {
+                string change = action == "enable-firewall" ? "开启域、专用和公用网络防火墙，可能影响网络访问" :
+                    action == "enable-defender" ? "开启 Defender 实时防护" :
+                    action == "enable-update" ? "将系统更新服务设为手动并启动" :
+                    "开启 Defender 实时防护和全部防火墙，并将系统更新服务设为手动并启动";
+                if (MessageBox.Show(this, change + "。\n若设备由单位管理，请先咨询管理员。继续吗？",
+                    "更改系统防护", MessageBoxButtons.OKCancel, MessageBoxIcon.Question,
+                    MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+            }
+            InvalidateCheck(0);
             secBusy = true;
             btnSecCheck.Enabled = btnSecAll.Enabled = btnSecScan.Enabled = btnSecSig.Enabled = false;
             lblSecVerdict.Text = busyText;
@@ -1418,10 +1076,15 @@ namespace Open365
                 secBusy = false;
                 btnSecCheck.Enabled = btnSecAll.Enabled = btnSecScan.Enabled = btnSecSig.Enabled = true;
                 var d = Program.ParseJson(j);
-                if (d != null && Program.Bool(d, "ok") && action != "scan") LocalStats.IncFixes();
-                if (action == "scan")
-                    MessageBox.Show(this, "快速查杀已完成。发现的威胁 Defender 会自动隔离，\n详情可在「Windows 安全中心 → 保护历史记录」查看。",
-                        "Open365", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                if (!Program.Bool(d,"ok"))
+                {
+                    string reason = Program.Str(d, "error");
+                    MessageBox.Show(this, reason.Length == 0 ? "未收到完成结果，请在 Windows 安全中心核对状态。" : reason,
+                        "操作未确认", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                else if (action == "scan")
+                    MessageBox.Show(this, "Defender 扫描命令已执行。请在 Windows 安全中心查看扫描结果与保护历史。", "Open365");
+                else LocalStats.IncFixes();
                 LoadSecurity();
             });
         }
@@ -2112,105 +1775,6 @@ namespace Open365
                 path.CloseFigure();
                 using (var b = new SolidBrush(Fill)) g.FillPath(b, path);
                 using (var p = new Pen(BorderColor)) g.DrawPath(p, path);
-            }
-        }
-    }
-
-    // 体检评分表盘：圆环 + 大字分数，支持扫动增长动画 + 渐变圆环
-    class ScoreDial : Control
-    {
-        public int Score = -1;                                     // 目标分；-1 = 未体检
-        public Color Ring = Theme.Ok;
-
-        int shown = -1;                                            // 当前显示的分（动画过程值）
-        int target = -1;
-        System.Windows.Forms.Timer anim;
-
-        public ScoreDial()
-        {
-            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
-                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            BackColor = Color.White;
-        }
-
-        // 从 0 扫动到目标分（分数跳字 + 圆环生长）
-        public void AnimateTo(int score, Color ringColor)
-        {
-            Ring = ringColor;
-            target = score;
-            Score = score;
-            shown = 0;
-            if (anim == null)
-            {
-                anim = new System.Windows.Forms.Timer();
-                anim.Interval = 16;                               // ~60fps
-                anim.Tick += delegate
-                {
-                    // 缓动：每帧靠近目标一部分，末尾按整数步进收敛
-                    int diff = target - shown;
-                    int step = Math.Max(1, Math.Abs(diff) / 8);
-                    if (Math.Abs(diff) <= step) { shown = target; anim.Stop(); }
-                    else shown += Math.Sign(diff) * step;
-                    Invalidate();
-                };
-            }
-            anim.Stop();
-            anim.Start();
-            Invalidate();
-        }
-
-        public void ResetToBlank()
-        {
-            if (anim != null) anim.Stop();
-            Score = target = shown = -1;
-            Invalidate();
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            base.OnPaint(e);
-            var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            // 表盘控件本身被 Scale() 放大了，环宽 / 内边距 / 文字偏移也要同比例放大，
-            // 否则高 DPI 下会变成「大表盘配细如发丝的环」。
-            int pad = Dpi.Px(14);
-            float ringW = Dpi.Px(13);
-            var rect = new Rectangle(pad, pad, Width - 2 * pad, Height - 2 * pad);
-
-            // 背景细环
-            using (var bg = new Pen(Theme.Border, ringW))
-                g.DrawEllipse(bg, rect);
-
-            int disp = (shown >= 0) ? shown : Score;
-            if (disp >= 0)
-            {
-                float sweep = 360f * disp / 100f;
-                // 渐变圆环：起色稍深 -> 目标色，绕中心扫描渐变
-                using (var lg = new LinearGradientBrush(rect,
-                            ControlPaint.Dark(Ring, 0.15f), ControlPaint.Light(Ring, 0.25f), 90f))
-                using (var fg = new Pen(lg, ringW))
-                {
-                    fg.StartCap = LineCap.Round; fg.EndCap = LineCap.Round;
-                    g.DrawArc(fg, rect, -90, sweep);
-                }
-            }
-
-            // 分数 + 单位一起当一个整体垂直居中，单位紧跟在分数下面。
-            // 别用「圆心 + 固定偏移」定位单位：字号一变（高 DPI / 手动放大）
-            // 偏移量就对不上，「分」会贴到圆环上甚至被环压住。
-            string txt = (disp < 0) ? "—" : disp.ToString();
-            string sub = (disp < 0) ? "未体检" : "分";
-            using (var f = new Font("Microsoft YaHei UI", Dpi.Pt(33F), FontStyle.Bold))
-            using (var f2 = Theme.F(Theme.PtCaption))
-            using (var br = new SolidBrush(Theme.Text))
-            using (var br2 = new SolidBrush(Theme.TextSub))
-            {
-                var sz = g.MeasureString(txt, f);
-                var sz2 = g.MeasureString(sub, f2);
-                float gap = sz2.Height * 0.15f;                       // 数字与单位之间留一点气
-                float top = (Height - (sz.Height + gap + sz2.Height)) / 2f;
-                g.DrawString(txt, f, br, (Width - sz.Width) / 2f, top);
-                g.DrawString(sub, f2, br2, (Width - sz2.Width) / 2f, top + sz.Height + gap);
             }
         }
     }

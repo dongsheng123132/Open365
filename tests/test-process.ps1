@@ -24,8 +24,8 @@ function Run-Engine([string[]]$a) {
 
 $testPid = $null
 try {
-    Section "0. 起一个一次性测试进程（cmd ping 自身，无窗口）"
-    $proc = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', 'ping -n 120 127.0.0.1' -WindowStyle Hidden -PassThru
+    Section "0. 起一个一次性测试进程（ping 自身，无窗口）"
+    $proc = Start-Process -FilePath 'ping.exe' -ArgumentList '-n 120 127.0.0.1' -WindowStyle Hidden -PassThru
     Start-Sleep -Milliseconds 600
     $testPid = $proc.Id
     Check "测试进程已启动 (PID $testPid)" ($null -ne (Get-Process -Id $testPid -ErrorAction SilentlyContinue))
@@ -35,7 +35,9 @@ try {
     $data = $json | ConvertFrom-Json
     $found = $data.processes | Where-Object { $_.id -eq $testPid }
     Check "list 发现测试进程"        ($null -ne $found)
-    Check "测试进程 protected=false" ($found.protected -eq $false)
+    # 云助手在 Session 0 运行，这一会话的进程必须受到保护。
+    $serviceSession = $proc.SessionId -eq 0
+    Check "进程保护与真实会话一致" ($found.protected -eq $serviceSession)
     Check "count 字段存在且>0"       ($data.count -gt 0)
 
     Section "2. 关键系统进程必须拒绝结束 (PID 4 = System)"
@@ -47,11 +49,15 @@ try {
     $killOut = Run-Engine @('kill', '-Id', "$testPid", '-Json')
     Write-Host "    引擎返回: $($killOut.Trim())" -ForegroundColor DarkGray
     Start-Sleep -Milliseconds 600
-    Check "测试进程已被结束"         ($null -eq (Get-Process -Id $testPid -ErrorAction SilentlyContinue))
+    if ($serviceSession) {
+        Check "Session 0 拒绝结束并保持存活" (($killOut -match '禁止结束|关键系统进程') -and !$proc.HasExited)
+    } else {
+        Check "普通会话测试进程已被结束" $proc.HasExited
+    }
 }
 finally {
     Section "4. 清理（兜底结束残留测试进程）"
-    if ($testPid) { Stop-Process -Id $testPid -Force -ErrorAction SilentlyContinue }
+    if ($testPid -and !$proc.HasExited) { $proc.Kill() }
     Write-Host "  清理完成"
 }
 

@@ -98,6 +98,17 @@ try {
     # 保留原有 6 组基础测试：函数加载、体积、清理、目录保留、filter、Firefox 数据保护。
     Section '1. 加载 cleaner 引擎函数'
     . $cleaner help -Json | Out-Null
+    # 只枚举规则，不扫描或清理系统目录。
+    $savedTemp = $env:TEMP
+    try {
+        $script:CleanerRoot = $null
+        $env:TEMP = "$env:WINDIR\TEMP\"
+        $shared = @(Get-CleanRules | Where-Object { $_.key -in @('win-temp','user-temp') })
+        Check '同一临时目录只计一次（忽略大小写及末尾斜杠）' ($shared.Count -eq 1 -and $shared[0].key -eq 'win-temp') ''
+    } finally {
+        $script:CleanerRoot = $script:ruleRoot
+        $env:TEMP = $savedTemp
+    }
     Check 'Get-DirSize 函数已加载' ($null -ne (Get-Command Get-DirSize -ErrorAction SilentlyContinue)) ''
     Check 'Clear-Dir 函数已加载' ($null -ne (Get-Command Clear-Dir -ErrorAction SilentlyContinue)) ''
 

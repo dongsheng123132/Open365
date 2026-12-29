@@ -22,7 +22,7 @@ namespace Open365
         internal const string Health = "";   // 体检（心跳脉搏）
         internal const string Power = "";    // 开机启动
         internal const string Tasks = "";    // 运行进程（任务视图）
-        internal const string Broom = "";    // C 盘空间治理（扫帚）
+        internal const string Broom = "";    // 磁盘清理（扫帚）
         internal const string Wifi = "";     // 网络修复
         internal const string Shield = "";   // 安全护盾（盾牌）
         internal const string ShieldSolid = ""; // 品牌实心盾
@@ -78,7 +78,7 @@ namespace Open365
 
             // 支持 open365.exe --open <page>：命令行直达页面（托盘菜单同款入口，
             // 无头 UI 测试 / 快捷方式 / 别的工具都能直接开对应页）。
-            string openPage = "startup";
+            string openPage = "home";
             if (Array.IndexOf(args, "--tray") >= 0) openPage = null;
             for (int i = 0; i < args.Length - 1; i++)
             {
@@ -89,14 +89,13 @@ namespace Open365
             menu.Font = Theme.F(Theme.PtBody);
             // 菜单图标默认会被压回 16×16，高 DPI 下配大字显得针眼一样小
             menu.ImageScalingSize = new Size(Dpi.Px(16), Dpi.Px(16));
-            Add(menu, "管理中心 — 一键体检 / 全部功能", "", delegate { ManagerForm.Open("home"); });
+            Add(menu, "打开 Open365 · 电脑体检", "", delegate { ManagerForm.Open("home"); });
             menu.Items.Add(new ToolStripSeparator());
-            Add(menu, "电脑体检 — 综合评分 + 逐项修复", "", delegate { ManagerForm.Open("home"); });
             Add(menu, "开机加速 — 启动项管理", "", delegate { ManagerForm.Open("startup"); });
             Add(menu, "进程管理 — 结束占用进程", "", delegate { ManagerForm.Open("process"); });
-            Add(menu, "C 盘空间治理 — 扫描 / 选择执行", "", delegate { ManagerForm.Open("clean"); });
-            Add(menu, "网络修复 — 体检 / 一键修复", "", delegate { ManagerForm.Open("net"); });
-            Add(menu, "安全护盾 — 三道防线体检", "", delegate { ManagerForm.Open("security"); });
+            Add(menu, "磁盘清理 — 扫描 / 选择执行", "", delegate { ManagerForm.Open("clean"); });
+            Add(menu, "网络诊断 — 检查连接和代理", "", delegate { ManagerForm.Open("net"); });
+            Add(menu, "安全防护 — 检查设置与扫描", "", delegate { ManagerForm.Open("security"); });
             Add(menu, "软件卸载 — 搜索 / 强力卸载", "", delegate { ManagerForm.Open("uninstall"); });
             Add(menu, "软件搬家 — 微信/QQ/钉钉数据迁盘", "\uE8B7", delegate { ManagerForm.Open("relocate"); });
             menu.Items.Add(new ToolStripSeparator());
@@ -119,9 +118,9 @@ namespace Open365
             Tray.ContextMenuStrip = menu;
             Tray.MouseClick += delegate (object s, MouseEventArgs e)
             {
-                if (e.Button == MouseButtons.Left) ManagerForm.Open("startup");
+                if (e.Button == MouseButtons.Left) ManagerForm.Open("home");
             };
-            Tray.DoubleClick += delegate { ManagerForm.Open("startup"); };
+
 
             NightWatch.Changed += delegate
             {
@@ -216,7 +215,7 @@ namespace Open365
         }
 
         /// 关于对话框：托盘菜单和左下角版本号共用这一份，别抄第二份。
-        /// 「检查更新」也在这里 —— 全程序只有这一个入口会主动出网。
+        /// 版本检查由这里手动触发。
         internal static void ShowAbout(IWin32Window owner)
         {
             using (var f = new AboutForm())
@@ -268,7 +267,7 @@ namespace Open365
         {
             string path = Path.Combine(EngineDir, file);
             if (!File.Exists(path)) return null;
-            return RunPs("[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; & '" + path + "' " + args + " -Json");
+            return RunPs("[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; & " + Quote(path) + " " + args + " -Json");
         }
 
         // 带一个 -Id 参数的引擎调用（startup/process 用）
@@ -347,7 +346,8 @@ namespace Open365
                 psi.RedirectStandardError = true;
                 psi.CreateNoWindow = true;
                 psi.StandardOutputEncoding = Encoding.UTF8;
-                var p = Process.Start(psi);
+                using (var p = Process.Start(psi))
+                {
                 // 后台把 stderr 抽干：否则引擎往 stderr 写多了会把管道缓冲写满，
                 // 子进程阻塞在写 stderr、父进程阻塞在读 stdout -> 死锁挂起整个 GUI。
                 var errThread = new System.Threading.Thread(delegate ()
@@ -356,9 +356,25 @@ namespace Open365
                 });
                 errThread.IsBackground = true;
                 errThread.Start();
-                string outp = p.StandardOutput.ReadToEnd();
-                p.WaitForExit();
+                string outp = null;
+                var reader = new System.Threading.Thread(delegate ()
+                {
+                    try { outp = p.StandardOutput.ReadToEnd(); } catch { }
+                });
+                reader.IsBackground = true;
+                reader.Start();
+                // 只读检查有独立期限。超时的写入不能当作成功，下一步需要重新检查。
+                bool probe = inner.Contains(" run 'security.check'") || inner.Contains(" run 'startup.list'") ||
+                    inner.Contains(" run 'sysinfo.check'") || inner.Contains(" run 'network.diagnose'");
+                int timeout = probe ? 45000 : inner.Contains(" run 'cleaner.scan'") ? 120000 : 900000;
+                if (!p.WaitForExit(timeout))
+                {
+                    if (probe || inner.Contains(" run 'cleaner.scan'")) try { p.Kill(); } catch { }
+                    return null;
+                }
+                if (!reader.Join(2000)) return null;
                 return (outp == null) ? null : outp.Trim();
+                }
             }
             catch { return null; }
         }
@@ -388,7 +404,7 @@ namespace Open365
 
     // =====================================================================
     //  关于 / 检查更新
-    //  全程序唯一会主动出网的地方，而且只在用户点了「检查更新」之后才走：
+    //  版本检查只在用户点了「检查更新」之后才走：
     //  一个空请求体的 GET，不带机器码/本机信息，查到新版也只给下载地址，
     //  绝不后台下载、绝不静默替换文件。业务逻辑在 engine/update.ps1，
     //  这里只是按钮面板 —— 走 update.check 动作，与 CLI / AI 同源。

@@ -103,8 +103,8 @@ function Get-HivePath($k, [bool]$disabled) {
 
 function Get-StartupFolders {
     @(
-        @{ id='startup-user'; path=[Environment]::GetFolderPath('Startup'); scope='当前用户'; admin=$false }
-        @{ id='startup-common'; path=[Environment]::GetFolderPath('CommonStartup'); scope='所有用户'; admin=$true }
+        @{ id='startup-user'; path=[Environment]::GetFolderPath('Startup','DoNotVerify'); scope='当前用户'; admin=$false }
+        @{ id='startup-common'; path=[Environment]::GetFolderPath('CommonStartup','DoNotVerify'); scope='所有用户'; admin=$true }
     )
 }
 
@@ -147,6 +147,8 @@ function Get-StartupItems {
     # 2) 启动文件夹
     $folders = @(Get-StartupFolders)
     foreach ($fo in $folders) {
+        # 新建账号和服务账号可能还没有启动目录，不能交给 Join-Path。
+        if ([string]::IsNullOrWhiteSpace($fo.path)) { continue }
         foreach ($state in @('enabled','disabled')) {
             $dir = if ($state -eq 'disabled') { Join-Path $fo.path 'Open365-Disabled' } else { $fo.path }
             if (-not (Test-Path -LiteralPath $dir)) { continue }
@@ -352,6 +354,7 @@ function Add-StartupItem([string]$itemName, [string]$programPath, [string]$progr
         throw '请选择 .exe、.com、.bat 或 .cmd 程序。'
     }
     $folder = (Get-StartupFolders | Where-Object { $_.id -eq 'startup-user' }).path
+    if ([string]::IsNullOrWhiteSpace($folder)) { throw '无法定位当前用户的启动文件夹。' }
     $backup = Join-Path $folder 'Open365-Disabled'
     $filename = $itemName + '.lnk'
     $destination = Join-Path $folder $filename

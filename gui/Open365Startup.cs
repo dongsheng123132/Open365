@@ -231,6 +231,7 @@ namespace Open365
             if (startupBusy) return;
             SetStartupBusy(true, "正在读取启动项…");
             Act("startup.list", null, delegate(Dictionary<string, object> output, Dictionary<string, object> error) {
+                ShowCheck(2, output);
                 if (output == null) { StartupLoadFailed(Program.Str(error, "message")); return; }
                 gridStartup.Enabled = true;
                 SetStartupBusy(false, null);

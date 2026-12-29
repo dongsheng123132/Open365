@@ -61,6 +61,13 @@ function Get-CleanRules {
             $rule.path = Join-Path $root $rule.key
         }
     }
+    # 服务账户的 TEMP 有时就是 Windows\Temp。共用同一条规则，避免重复预估和执行。
+    $systemTemp = ($rules | Where-Object { $_.key -eq 'win-temp' }).path
+    $userTemp = ($rules | Where-Object { $_.key -eq 'user-temp' }).path
+    if ([string]::IsNullOrWhiteSpace($userTemp) -or
+        [IO.Path]::GetFullPath($systemTemp).TrimEnd('\') -ieq [IO.Path]::GetFullPath($userTemp).TrimEnd('\')) {
+        return @($rules | Where-Object { $_.key -ne 'user-temp' })
+    }
     return $rules
 }
 

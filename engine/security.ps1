@@ -78,22 +78,25 @@ function Invoke-Check {
     #    某些第三方杀软装上后最常见的"坏事"就是把这个关掉。
     try {
         $mp = Get-MpComputerStatus -ErrorAction Stop
+        if ($null -eq $mp.RealTimeProtectionEnabled -or $null -eq $mp.AntivirusEnabled) { throw 'Defender 状态不完整' }
+        $age = if ($null -ne $mp.AntivirusSignatureAge -and $mp.AntivirusSignatureAge -ge 0 -and $mp.AntivirusSignatureAge -lt 65535) { [int]$mp.AntivirusSignatureAge } else { -1 }
         $result.defender = [ordered]@{
             available           = $true
             antivirus_enabled   = [bool]$mp.AntivirusEnabled        # 杀毒引擎是否启用
             realtime_enabled     = [bool]$mp.RealTimeProtectionEnabled # 实时防护是否开
             antispyware_enabled = [bool]$mp.AntispywareEnabled
             tamper_protected    = [bool]$mp.IsTamperProtected
-            signature_age_days  = [int]$mp.AntivirusSignatureAge      # 病毒库多少天没更新
+            signature_age_days  = $age      # 病毒库多少天没更新
             last_quick_scan     = if ($mp.QuickScanEndTime) { $mp.QuickScanEndTime.ToString('s') } else { $null }
         }
         if (-not $mp.RealTimeProtectionEnabled) {
-            $result.problems += '实时病毒防护已【关闭】(常被第三方杀软偷偷关掉，裸奔风险)'
+            $result.problems += 'Defender 实时防护未开启，请核对当前杀毒软件'
         }
         if (-not $mp.AntivirusEnabled) {
             $result.problems += '杀毒引擎未启用'
         }
-        if ($mp.AntivirusSignatureAge -gt 7) {
+        if ($age -lt 0) { $result.problems += '病毒库更新时间未知' }
+        elseif ($age -gt 7) {
             $result.problems += "病毒库已 $($mp.AntivirusSignatureAge) 天没更新"
         }
     } catch {
@@ -102,7 +105,7 @@ function Invoke-Check {
             available = $false
             note      = "无法读取 Defender 状态（多半被第三方安全软件接管，或服务被停）：$($_.Exception.Message)"
         }
-        $result.problems += '读不到 Windows Defender —— 卸载第三方杀软后请重跑本自检，确认 Defender 已接管'
+        $result.problems += '未能读取 Defender，请在 Windows 安全中心核对防护提供程序'
     }
 
     # 2) 防火墙三套配置 (域/专用/公用)
@@ -111,8 +114,12 @@ function Invoke-Check {
         $fwState = @{}
         $fwAllOn = $true
         foreach ($p in $profiles) {
-            $fwState[$p.Name] = [bool]$p.Enabled
-            if (-not $p.Enabled) { $fwAllOn = $false }
+            if ([string]$p.Enabled -notin @('True','False','1','0')) { throw '防火墙配置状态未知' }
+            $fwState[$p.Name] = [string]$p.Enabled -in @('True','1')
+            if (-not $fwState[$p.Name]) { $fwAllOn = $false }
+        }
+        foreach ($profile in 'Domain','Private','Public') {
+            if (-not $fwState.ContainsKey($profile)) { throw '防火墙配置不完整' }
         }
         $result.firewall = [ordered]@{
             available = $true
@@ -135,6 +142,7 @@ function Invoke-Check {
     try {
         $svc = Get-Service -Name 'wuauserv' -ErrorAction Stop
         $startMode = (Get-CimInstance Win32_Service -Filter "Name='wuauserv'" -ErrorAction SilentlyContinue).StartMode
+        if ($startMode -notin @('Auto','Manual','Disabled')) { throw '无法确认服务启动类型' }
         $result.update = [ordered]@{
             available  = $true
             status     = "$($svc.Status)"        # Running / Stopped
@@ -149,12 +157,15 @@ function Invoke-Check {
     }
 
     # 4) 整体判断 + 建议
-    if ($result.problems.Count -eq 0) {
-        $result.verdict = '三道防线(实时防护 / 防火墙 / 系统更新)全部正常。系统自带防护已全部就位。'
+    if (!$result.defender.available -or !$result.firewall.available -or !$result.update.available -or $age -lt 0) {
+        $result.verdict = '部分状态未能确认，请在 Windows 安全中心核对。'
+        $result.suggestion = 'none'
+    } elseif ($result.problems.Count -eq 0) {
+        $result.verdict = 'Defender 和防火墙已开启，更新服务未禁用。'
         $result.suggestion = 'none'
     } else {
-        $result.verdict = "发现 $($result.problems.Count) 个安全隐患 —— 多半是第三方安全软件接管系统留下的。建议一键复位。"
-        $result.suggestion = 'enable-all'
+        $result.verdict = "发现 $($result.problems.Count) 项需要核对。请根据上方状态逐项处理。"
+        $result.suggestion = 'none'
     }
 
     return $result
@@ -223,7 +234,7 @@ function Enable-Defender {
         Write-Ok "实时防护已开启"
     } catch {
         Write-Warn2 "开启实时防护失败：$($_.Exception.Message)"
-        Write-Warn2 "若仍有第三方杀软在运行，需先卸载它，Defender 才会自动接管。"
+        throw
     }
     # 确保 Defender 服务在运行
     try {
@@ -233,7 +244,7 @@ function Enable-Defender {
             Write-Ok "Defender 服务(WinDefend)已启动"
         }
     } catch {
-        Write-Warn2 "Defender 服务暂不可用（可能仍被第三方接管）。"
+        throw
     }
 }
 
@@ -246,15 +257,15 @@ function Enable-Firewall {
 
 function Enable-Update {
     Require-Admin
-    Write-Step "恢复 Windows Update 服务(启动类型->自动，并启动)..."
+    Write-Step "恢复 Windows Update 服务(启动类型->手动，并启动)..."
     # 先恢复启动类型，再启动
-    Set-Service -Name 'wuauserv' -StartupType Manual -ErrorAction SilentlyContinue
+    Set-Service -Name 'wuauserv' -StartupType Manual -ErrorAction Stop
     try {
         $svc = Get-Service -Name 'wuauserv' -ErrorAction Stop
         if ($svc.Status -ne 'Running') { Start-Service -Name 'wuauserv' -ErrorAction Stop }
         Write-Ok "Windows Update 服务已恢复并启动"
     } catch {
-        Write-Warn2 "启动 Windows Update 服务失败：$($_.Exception.Message)"
+        throw
     }
 }
 
@@ -283,7 +294,7 @@ function Invoke-Scan {
         Write-Ok "快速扫描已完成"
     } catch {
         Write-Warn2 "扫描失败：$($_.Exception.Message)"
-        Write-Warn2 "若 Defender 仍被第三方接管，请先卸载占用它的第三方杀软。"
+        throw
     }
 }
 
@@ -294,24 +305,26 @@ function Update-Sig {
         Update-MpSignature -ErrorAction Stop
         Write-Ok "病毒库已更新"
     } catch {
-        Write-Warn2 "更新病毒库失败：$($_.Exception.Message)"
+        throw
     }
 }
 
 # ---------- 入口分发 ----------
 
 $output = $null
+try {
+if ($Action -notin @('check','help') -and $env:OPEN365_SANDBOX -eq '1') { throw '沙箱只允许读取' }
 switch ($Action) {
     'check' {
         $r = Invoke-Check
         if ($Json) { $output = $r } else { Show-Check $r }
     }
-    'enable-all'      { Enable-All;      $output = @{ ok = $true; action = 'enable-all' } }
-    'enable-defender' { Enable-Defender; $output = @{ ok = $true; action = 'enable-defender' } }
-    'enable-firewall' { Enable-Firewall; $output = @{ ok = $true; action = 'enable-firewall' } }
-    'enable-update'   { Enable-Update;   $output = @{ ok = $true; action = 'enable-update' } }
-    'scan'            { Invoke-Scan;     $output = @{ ok = $true; action = 'scan' } }
-    'update-sig'      { Update-Sig;      $output = @{ ok = $true; action = 'update-sig' } }
+    'enable-all'      { Enable-All }
+    'enable-defender' { Enable-Defender }
+    'enable-firewall' { Enable-Firewall }
+    'enable-update'   { Enable-Update }
+    'scan'            { Invoke-Scan }
+    'update-sig'      { Update-Sig }
     'help' {
         Write-Host @"
 Open365 安全护盾引擎 —— 确保 Windows 自带三道防线全开（换/卸第三方杀软前后必跑）
@@ -332,6 +345,29 @@ Open365 安全护盾引擎 —— 确保 Windows 自带三道防线全开（换/
 加 -Json 可输出结构化结果，供 GUI / 自动化调用。
 "@
     }
+}
+
+if ($Action -notin @('check','help')) {
+    if ($Action -ne 'scan') {
+        $after = Invoke-Check
+        $defOk = $after.defender.available -and $after.defender.realtime_enabled -and $after.defender.antivirus_enabled
+        $fwOk = $after.firewall.available -and $after.firewall.all_on
+        $upOk = $after.update.available -and $after.update.start_mode -in @('Manual','Auto')
+        $verified = switch ($Action) {
+            'enable-all' { $defOk -and $fwOk -and $upOk }
+            'enable-defender' { $defOk }
+            'enable-firewall' { $fwOk }
+            'enable-update' { $upOk }
+            'update-sig' { $after.defender.available -and $after.defender.signature_age_days -ge 0 -and $after.defender.signature_age_days -le 7 }
+        }
+        if (!$verified) { throw '复查未通过。请检查 Windows 安全中心、组织策略或其他防护软件。' }
+    }
+    $output = @{ ok = $true; action = $Action }
+}
+} catch {
+    if ($Json) { @{ok=$false;action=$Action;error=$_.Exception.Message} | ConvertTo-Json -Compress }
+    else { Write-Host $_.Exception.Message -ForegroundColor Red }
+    exit 1
 }
 
 if ($Json -and $output) {

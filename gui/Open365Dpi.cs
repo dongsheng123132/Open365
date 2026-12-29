@@ -106,6 +106,7 @@ namespace Open365
         {
             if (c == null) return;
             if (!scaled.Add(c)) return;
+            c.Disposed += delegate { scaled.Remove(c); };
             if (Factor > 1.005f) c.Scale(new SizeF(Factor, Factor));
         }
 

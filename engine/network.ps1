@@ -188,44 +188,26 @@ function Invoke-Diagnose {
     $proxyIsLocal = $result.proxy.server -match '^(127\.|localhost|::1)'
 
     # 4) 病因判断 + 建议（核心：直连 vs 走代理 的对比）
+    # 单个测试站点失败无法确定是协议栈损坏，不自动推荐重置全部网络。
+    $result.suggestion = 'none'
     if ($t_web) {
-        if ($result.proxy.enabled -and $proxyIsLocal) {
-            $result.verdict = '网络正常（检测到本地代理 ' + $result.proxy.server + '，是 Clash/V2Ray 这类梯子，属正常，不用动）。如果某浏览器仍打不开，多半是它自己的插件/代理设置。'
-        } else {
-            $result.verdict = '网络正常。如果某个浏览器仍打不开网页，多半是该浏览器自身代理/插件问题。'
-        }
-        $result.suggestion = 'none'
-    }
-    elseif ($result.proxy.enabled -and $t_web_direct -and -not $t_web_proxy) {
-        # 决定性证据：绕过代理能上网、走代理上不了 => 就是代理的锅
-        $result.verdict = "网页打不开，但绕过代理后能正常上网 —— 确诊是系统代理 ($($result.proxy.server)) 的问题（流氓软件偷设、或梯子已失效）。这正是'能上微信打不开网页'的头号元凶。建议清除代理。"
+        $result.verdict = '测试网页可以访问。若只有某个应用打不开，请检查该应用的网络设置。'
+    } elseif ($result.proxy.enabled -and $t_web_direct -and -not $t_web_proxy) {
+        $result.verdict = '直连可以访问测试网页，使用代理时失败。请核对代理是否正在运行。'
         $result.suggestion = 'clear-proxy'
-    }
-    elseif ($t_internet -and -not $t_dns) {
-        $result.verdict = 'IP 能通但域名解析失败 —— DNS 故障。建议切换公共 DNS。'
+    } elseif ($t_internet -and -not $t_dns) {
+        $result.verdict = '未能解析测试域名。先检查 DNS 设置，公司网络请咨询管理员。'
         $result.suggestion = 'set-dns'
-    }
-    elseif ($t_internet -and $t_dns -and -not $t_web_direct) {
-        $result.verdict = 'IP 和 DNS 都正常，但 HTTP 出不去 —— 典型 Winsock/LSP 损坏（微信走自己的协议所以还能用，浏览器走标准 socket 就废了）。建议一键全修复。'
-        $result.suggestion = 'repair-all'
-    }
-    elseif ($t_gateway -and -not $t_internet) {
-        $result.verdict = '能到路由器但出不了网 —— 可能 Winsock/TCPIP 损坏，或路由器本身没网。先一键全修复，无效则查路由器。'
-        $result.suggestion = 'repair-all'
-    }
-    elseif (-not $t_gateway) {
-        $result.verdict = '连路由器都连不上，但若微信仍能用，则强烈指向 Winsock/LSP 损坏。建议一键全修复。'
-        $result.suggestion = 'repair-all'
-    }
-    else {
-        $result.verdict = '网络异常，原因不明确，建议执行一键全修复。'
-        $result.suggestion = 'repair-all'
+    } elseif ($t_dns) {
+        $result.verdict = '域名可以解析，但测试网页未响应。请先试用其他网站，暂不建议重置网络。'
+    } else {
+        $result.verdict = '未能连通测试网站。请检查网线或 Wi-Fi、路由器和网络登录状态。'
     }
 
     # 附加只读体检：hosts 是否被改（不改变上面的病因判断，只在结论后追加提醒）
     $result.hosts = Get-HostsFindings "$env:WINDIR\System32\drivers\etc\hosts"
     if ($result.hosts.suspicious) {
-        $result.verdict += "  ⚠ 另外：系统 hosts 文件里有对主流网站的自定义指向（$($result.hosts.hits.Count) 条）——若相关网站打不开/更新失败，可能是被流氓软件改了 hosts，建议检查。"
+        $result.verdict += "  ⚠ 另外：系统 hosts 文件里有对主流网站的自定义指向（$($result.hosts.hits.Count) 条）——请核对是否符合预期。"
     }
 
     return $result

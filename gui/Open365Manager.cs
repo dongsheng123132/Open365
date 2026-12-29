@@ -76,7 +76,7 @@ namespace Open365
             brand.Height = 76;
             brand.BackColor = NavBg;
             var brandIcon = new PictureBox();
-            brandIcon.Image = Program.MdlIcon(Glyph.ShieldSolid, Theme.BrandLite, 26);
+            brandIcon.Image = Program.MdlIcon(Glyph.Shield, Theme.BrandLite, 26);
             brandIcon.Size = new Size(30, 30);
             brandIcon.Location = new Point(Theme.S4, Theme.S4);
             var brandTitle = new Label();
@@ -99,15 +99,16 @@ namespace Open365
             navFlow.Dock = DockStyle.Fill;
             navFlow.FlowDirection = FlowDirection.TopDown;
             navFlow.WrapContents = false;
+            navFlow.AutoScroll = true;
             navFlow.BackColor = NavBg;
             navFlow.Padding = new Padding(0, 8, 0, 0);
 
             AddNav("电脑体检", "home", Glyph.Health);
+            AddNav("安全防护", "security", Glyph.Shield);
+            AddNav("磁盘清理", "clean", Glyph.Broom);
             AddNav("开机启动", "startup", Glyph.Power);
+            AddNav("网络诊断", "net", Glyph.Wifi);
             AddNav("运行进程", "process", Glyph.Tasks);
-            AddNav("C 盘空间治理", "clean", Glyph.Broom);
-            AddNav("网络修复", "net", Glyph.Wifi);
-            AddNav("安全护盾", "security", Glyph.Shield);
             AddNav("软件卸载", "uninstall", Glyph.Uninstall);
             AddNav("软件搬家", "relocate", Glyph.Move);
             AddNav("守夜模式", "focus", Glyph.Moon);
@@ -148,7 +149,10 @@ namespace Open365
             headSub = new Label();
             headSub.Font = Theme.F(Theme.PtCaption);
             headSub.ForeColor = Theme.TextSub;
-            headSub.AutoSize = true;
+            headSub.AutoSize = false;
+            headSub.AutoEllipsis = true;
+            headSub.Size = new Size(header.Width - 52, 23);
+            headSub.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             headSub.Location = new Point(Theme.S6 + 2, 44);
             header.Controls.Add(headSub);
             header.Controls.Add(headTitle);
@@ -178,7 +182,13 @@ namespace Open365
             // 控件全部建完之后再缩放（在这之后创建的控件，尺寸得自己走 Dpi.Px）
             Dpi.Apply(this);
 
-            FormClosed += (s, e) => { Instance = null; };
+            FormClosed += (s, e) => {
+                Instance = null;
+                foreach (var host in scrollHosts.Values) host.Dispose();
+                foreach (var panel in new[] { pageHome, pageStartup, pageProc, pageClean, pageNet, pageSecurity,
+                                              pageUninstall, pageRelocate, pageFocus })
+                    if (!panel.IsDisposed) panel.Dispose();
+            };
         }
 
         // ---------- 导航 ----------
@@ -190,7 +200,9 @@ namespace Open365
             b.Text = text;
             b.Tag = key;
             b.Width = 172;
-            b.Height = 48;
+            b.Height = 43;
+            b.Name = "Open365.Nav." + key;
+            b.AccessibleName = text;
             b.Margin = new Padding(0);
             b.Padding = new Padding(Theme.S4, 0, 0, 0);
             b.Image = Program.MdlIcon(glyph, NavIconDim, 17);
@@ -225,12 +237,33 @@ namespace Open365
         void Mount(Control page)
         {
             Dpi.ScaleOnce(page);
-            content.Controls.Add(page);
+            if (page == pageHome) { content.Controls.Add(page); return; }
+            // 页面高度受小屏工作区限制时保留可滚动的完整操作区。
+            // 使用容器承接滚动，避免 Dock.Fill 将表格和底部按钮压成零高。
+            Panel host;
+            if (!scrollHosts.TryGetValue(page, out host))
+            {
+                host = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Body };
+                scrollHosts[page] = host;
+                page.Dock = DockStyle.None;
+                host.Controls.Add(page);
+                host.ClientSizeChanged += delegate { SizeToolPage(host, page); };
+            }
+            content.Controls.Add(host);
+            host.AutoScrollPosition = Point.Empty;
+            SizeToolPage(host, page);
+        }
+
+        readonly Dictionary<Control, Panel> scrollHosts = new Dictionary<Control, Panel>();
+        static void SizeToolPage(Panel host, Control page)
+        {
+            page.Size = new Size(Math.Max(Dpi.Px(630), host.ClientSize.Width),
+                                 Math.Max(Dpi.Px(460), host.ClientSize.Height));
         }
 
         internal void ShowPage(string key)
         {
-            if (string.IsNullOrEmpty(key)) key = "home";
+            if (string.IsNullOrEmpty(key) || !navButtons.ContainsKey(key)) key = "home";
             current = key;
             SetNavActive(key);
             content.Controls.Clear();
@@ -238,9 +271,9 @@ namespace Open365
             {
                 case "home":
                     headTitle.Text = "电脑体检";
-                    headSub.Text = "一键体检：安全防线 / 可治理空间 / 开机自启 / 网络连通，一屏看全";
+                    headSub.Text = "先检查，再决定怎么处理。体检不会删除文件或更改设置。";
                     Mount(pageHome);
-                    if (!homeRan) RunCheckup();
+                    if (!homeRan) RunCheckup(false);
                     LoadSysInfo();
                     break;
                 case "startup":
@@ -256,20 +289,20 @@ namespace Open365
                     LoadProc();
                     break;
                 case "net":
-                    headTitle.Text = "网络修复";
-                    headSub.Text = "专治“微信能上、网页打不开” · 先体检定位病因，再最小修复";
+                    headTitle.Text = "网络诊断";
+                    headSub.Text = "检查网页、DNS 和系统代理，修改网络设置前会先询问。";
                     Mount(pageNet);
-                    if (!netRan) LoadNet();
+                    LoadNet();
                     break;
                 case "clean":
-                    headTitle.Text = "C 盘空间治理";
-                    headSub.Text = "按策略观察空间 · 先形成计划并确认，再执行并留下收据";
+                    headTitle.Text = "磁盘清理";
+                    headSub.Text = "选择要清理的文件，确认明细后再删除。部分文件无法恢复。";
                     Mount(pageClean);
                     LoadClean();
                     break;
                 case "security":
-                    headTitle.Text = "安全护盾";
-                    headSub.Text = "Windows 自带三道防线：实时杀毒 / 防火墙 / 系统更新 · 体检与一键复位";
+                    headTitle.Text = "安全防护";
+                    headSub.Text = "使用 Windows 自带的安全功能。安装了其他杀毒软件时，请先核对其防护状态。";
                     Mount(pageSecurity);
                     LoadSecurity();
                     break;
