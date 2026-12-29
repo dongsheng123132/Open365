@@ -1,5 +1,9 @@
 <h1 align="center">Open365 · 开源电脑助手</h1>
 
+<p align="center">作者 / Author：He Fangsheng (贺方升 / 贺去病; also known as Dosen)· <a href="https://www.hequbing.com">hequbing.com</a></p>
+
+本项目在官网的专页：[Open365](https://www.hequbing.com/projects/open365)
+
 <p align="center"><strong>无广告、无弹窗、无捆绑、不联网上传的开源 Windows 电脑维护工具。</strong></p>
 
 <p align="center">
@@ -253,3 +257,12 @@ powershell -ExecutionPolicy Bypass -File tests\run-all.ps1
 
 > 集成的第三方开源组件各自保留其原始许可证与署名（见 `NOTICE`）。
 > Open365 只集成**宽松许可**(MIT/Apache/BSD/MPL/ISC)的组件，不集成 GPL/AGPL 代码。
+
+<!-- xlink:related -->
+
+## 相关项目
+
+- [U-Claw 虾盘](https://github.com/dongsheng123132/u-claw): 便携 U 盘工作空间，让配置、记忆与会话随身带走。公开源码，持续迭代。
+- [Redline 文件工作台](https://github.com/dongsheng123132/redline): 预览多种文件、圈选标注，选择 AI 处理，再逐处对照新产物。当前为早期工作台，保留源文件。
+- [FastCP](https://github.com/dongsheng123132/fastcp): 为批量 U 盘部署与多目标复制设计，支持并行写入、增量复制和哈希校验，提供跨平台二进制。
+
