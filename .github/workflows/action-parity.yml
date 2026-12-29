@@ -33,3 +33,25 @@ jobs:
         with:
           name: open365-action-parity-evidence
           path: artifacts/action-parity/
+
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and check the desktop UI at 100% and 150%
+        shell: powershell
+        run: |
+          foreach ($script in 'tools/build-gui.ps1','tests/test-home-ui.ps1','tests/test-startup-ui.ps1','tests/test-security-result.ps1') {
+            powershell -NoProfile -ExecutionPolicy Bypass -File $script
+            if ($LASTEXITCODE) { throw "$script failed with $LASTEXITCODE" }
+          }
+          Get-FileHash Open365.exe
+      - name: Save Windows build and fixture screenshots
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: open365-windows
+          path: |
+            Open365.exe
+            artifacts/home-*.jpg

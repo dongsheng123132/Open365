@@ -1,4 +1,4 @@
-﻿﻿// 首页只解释检查结果，所有检查都复用动作核心。
+﻿// 首页只解释检查结果，所有检查都复用动作核心。
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -17,7 +17,10 @@ namespace Open365
         readonly ToolTip homeTips = new ToolTip();
         Panel pageHome;
         Label lblHomeVerdict, lblHomeSub, valSysSys, valSysCpu, valSysMem, valSysDisk, valSysUp;
-        Button btnCheckup, sysRefresh;
+        Button btnCheckup, btnAdvice, sysRefresh;
+        Label lblHomeStatus, signal;
+        int adviceIndex = -1;
+        long signatureAge;
         bool homeRan, sysLoaded;
 
         Label HomeText(string text, float size, bool strong)
@@ -29,32 +32,39 @@ namespace Open365
         void BuildHomePage()
         {
             pageHome = new Panel { Size = new Size(770, 470), Dock = DockStyle.Fill, AutoScroll = true, BackColor = PageBg };
-            var stack = new Panel { Dock = DockStyle.Top, Height = 444, Width = 770 };
+            var stack = new Panel { Dock = DockStyle.Top, Height = 538, Width = 770 };
             pageHome.Controls.Add(stack);
-            var banner = new Card { Width = stack.Width, Height = 104, Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right };
+            var banner = new Coast { Width = stack.Width, Height = 212,
+                Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right };
             stack.Controls.Add(banner);
-            banner.Controls.Add(new PictureBox { Image = Program.MdlIcon(Glyph.Shield, Accent, 40),
-                BackColor = Color.White, Bounds = new Rectangle(18, 20, 58, 64), SizeMode = PictureBoxSizeMode.CenterImage });
-            lblHomeVerdict = HomeText("检查电脑状态", Theme.PtDisplay, true);
-            lblHomeSub = HomeText("完整体检会联网检测网页访问。", Theme.PtBody, false);
-            lblHomeSub.ForeColor = Theme.TextSub;
-            lblHomeVerdict.SetBounds(88, 19, 500, 34);
-            lblHomeSub.SetBounds(88, 54, 500, 30);
-            lblHomeSub.Anchor = lblHomeVerdict.Anchor = banner.Anchor;
-            banner.Controls.Add(lblHomeVerdict);
-            banner.Controls.Add(lblHomeSub);
-            btnCheckup = MakeBtn("开始体检", 136, 42, true);
+            signal = HomeText("●", 12, false);
+            signal.SetBounds(6, 20, 22, 24);
+            lblHomeStatus = HomeText("", Theme.PtCaption, false);
+            lblHomeStatus.SetBounds(30, 20, 310, 24);
+            lblHomeVerdict = HomeText("", 22, true);
+            lblHomeVerdict.SetBounds(4, 48, 412, 48);
+            lblHomeSub = HomeText("", Theme.PtBody, false);
+            lblHomeSub.SetBounds(7, 96, 415, 42);
+            lblHomeStatus.ForeColor = lblHomeSub.ForeColor = Theme.TextSub;
+            foreach (Label l in new[] { signal, lblHomeStatus, lblHomeVerdict, lblHomeSub })
+            {
+                l.BackColor = Color.Transparent;
+                banner.Controls.Add(l);
+            }
+            btnAdvice = MakeBtn("", 144, 40, true);
+            btnAdvice.Name = "Open365.Gui.Advice";
+            btnAdvice.Location = new Point(10, 150);
+            btnAdvice.Click += delegate { if (adviceIndex >= 0) ShowPage(destinations[adviceIndex]); };
+            banner.Controls.Add(btnAdvice);
+            btnCheckup = MakeBtn("完整体检", 124, 40, true);
             btnCheckup.Name = btnCheckup.AccessibleName = "Open365.Gui.Checkup";
-            btnCheckup.Location = new Point(612, 31);
-            btnCheckup.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnCheckup.Click += delegate { RunCheckup(true); };
+            homeTips.SetToolTip(btnCheckup, "只读检查四项，网络诊断会访问测试网站");
             banner.Controls.Add(btnCheckup);
 
-            var titlesByRow = new Label[4];
-            var tasks = new Card { Bounds = new Rectangle(0, 116, stack.Width, 248), Anchor = banner.Anchor };
+            var tasks = new Card { Bounds = new Rectangle(0, 212, stack.Width, 248), Anchor = banner.Anchor };
             stack.Controls.Add(tasks);
             string[] titles = { "安全防护", "磁盘清理", "开机启动", "网络诊断" };
-            string[] actions = { "查看防护", "选择文件", "管理启动项", "检查网络" };
             string[] icons = { Glyph.Shield, Glyph.Broom, Glyph.Power, Glyph.Wifi };
             for (int i = 0; i < 4; i++)
             {
@@ -62,26 +72,35 @@ namespace Open365
                 int y = 62 * i;
                 if (i > 0) tasks.Controls.Add(new Panel { Bounds = new Rectangle(20, y, 730, 1),
                     BackColor = Theme.Divider, Anchor = banner.Anchor });
-                tasks.Controls.Add(new PictureBox { Bounds = new Rectangle(20, y+13, 34, 36),
-                    BackColor = Color.White, Image = Program.MdlIcon(icons[i], Accent, 21), SizeMode = PictureBoxSizeMode.CenterImage });
-                Label title = HomeText(titles[i], Theme.PtStrong, true);
-                titlesByRow[i] = title;
-                title.SetBounds(66, y+12, 94, 38);
-                tasks.Controls.Add(title);
-                details[i] = HomeText("", Theme.PtBody, false);
-                details[i].SetBounds(168, y+10, 438, 42);
-                details[i].Anchor = banner.Anchor;
-                details[i].Name = "Open365.Result." + probes[i];
-                tasks.Controls.Add(details[i]);
-                var go = MakeBtn(actions[i], 118, 32, false);
-                go.Location = new Point(630, y+15);
-                go.Anchor = btnCheckup.Anchor;
+                var go = new Button { Bounds = new Rectangle(12, y+3, 746, 56), Anchor = banner.Anchor,
+                    Cursor = Cursors.Hand, FlatStyle = FlatStyle.Flat, BackColor = Theme.Surface,
+                    ForeColor = Theme.NavBg, Font = Theme.FB(Theme.PtStrong), Text = "  " + titles[i],
+                    TextImageRelation = TextImageRelation.ImageBeforeText, ImageAlign = ContentAlignment.MiddleLeft,
+                    TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(8,0,0,0),
+                    Image = Program.MdlIcon(icons[i], Theme.TextSub, 20) };
+                go.FlatAppearance.BorderSize = 0;
+                go.FlatAppearance.MouseOverBackColor = Theme.BrandSoft;
                 go.Name = go.AccessibleName = "Open365.Home." + destinations[i];
                 go.Click += delegate { ShowPage(destinations[index]); };
                 tasks.Controls.Add(go);
+                details[i] = HomeText("", Theme.PtBody, false);
+                details[i].SetBounds(128, 6, 580, 44);
+                details[i].TextAlign = ContentAlignment.MiddleRight;
+                details[i].Anchor = banner.Anchor;
+                details[i].Name = "Open365.Result." + probes[i];
+                var arrow = HomeText("›", 16, false);
+                arrow.ForeColor = Theme.TextSub;
+                arrow.SetBounds(716, 6, 26, 44);
+                arrow.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+                foreach (var label in new[] { details[i], arrow })
+                {
+                    label.BackColor = Color.Transparent;
+                    label.Click += delegate { go.PerformClick(); };
+                    go.Controls.Add(label);
+                }
                 InvalidateCheck(i);
             }
-            var sys = new TableLayoutPanel { Bounds = new Rectangle(0, 376, 770, 68), Anchor = banner.Anchor,
+            var sys = new TableLayoutPanel { Bounds = new Rectangle(0, 474, 770, 64), Anchor = banner.Anchor,
                 ColumnCount = 6, RowCount = 1, BackColor = PageBg, Padding = new Padding(6, 0, 0, 0) };
             stack.Controls.Add(sys);
             var names = new[] { "系统", "处理器", "内存用量", "C 盘", "已开机" };
@@ -106,25 +125,15 @@ namespace Open365
             sysRefresh.Anchor = AnchorStyles.Right;
             sysRefresh.Click += delegate { sysLoaded = false; LoadSysInfo(); };
             sys.Controls.Add(sysRefresh, 5, 0);
-            // 缩放后按实际宽度排版，窄屏把结果放到标题下，不挤压右侧操作。
             Action fit = delegate {
-                if (!stack.IsHandleCreated) return;
-                int width = tasks.ClientSize.Width;
-                bool compact = width < Dpi.Px(600);
-                for (int i = 0; i < details.Length; i++)
-                {
-                    titlesByRow[i].SetBounds(Dpi.Px(66), Dpi.Px(62*i + (compact ? 5 : 12)),
-                        Dpi.Px(94), Dpi.Px(compact ? 24 : 38));
-                    int x = Dpi.Px(compact ? 66 : 168);
-                    details[i].SetBounds(x, Dpi.Px(62*i + (compact ? 28 : 10)),
-                        Math.Max(1, width - x - Dpi.Px(150)), Dpi.Px(compact ? 29 : 42));
-                }
-                lblHomeSub.Height = Dpi.Px(compact ? 44 : 30);
-                lblHomeSub.Top = Dpi.Px(compact ? 46 : 54);
-                lblHomeVerdict.Top = Dpi.Px(compact ? 11 : 19);
+                if (!banner.IsHandleCreated) return;
+                int width = Math.Max(1, Math.Min(Dpi.Px(415), banner.Width - Dpi.Px(16)));
+                lblHomeVerdict.Width = lblHomeSub.Width = width;
+                lblHomeStatus.Width = Math.Max(1,width - Dpi.Px(36));
+                UpdateButtons();
             };
-            tasks.Resize += delegate { fit(); };
-            tasks.HandleCreated += delegate { fit(); };
+            banner.Resize += delegate { fit(); };
+            banner.HandleCreated += delegate { fit(); };
             Disposed += delegate { homeTips.Dispose(); };
         }
 
@@ -177,6 +186,7 @@ namespace Open365
             Health state = Health.Unknown;
             string text = "未取得结果，请打开此项重试";
             var items = Program.Arr(d, "items");
+            if (i == 0) signatureAge = 0;
             if (i == 0 && Program.Arr(d, "problems") != null)
             {
                 var def = Program.Obj(d, "defender");
@@ -189,6 +199,9 @@ namespace Open365
                 {
                     state = Health.Attention;
                     text = Convert.ToString(Program.Arr(d, "problems")[0]);
+                    if (Program.Bool(def,"realtime_enabled") && Program.Bool(def,"antivirus_enabled") &&
+                        Program.Long(def,"signature_age_days") > 7)
+                        signatureAge = Program.Long(def,"signature_age_days");
                 }
                 else if (Program.Bool(def,"realtime_enabled") && Program.Bool(def,"antivirus_enabled") &&
                          Program.Bool(fw,"all_on") && Program.Str(up,"start_mode") != "Disabled")
@@ -236,13 +249,37 @@ namespace Open365
             int unknown = Array.FindAll(health, v => v == Health.Unknown).Length;
             btnCheckup.Enabled = running == 0 || (idle > 0 && idle + running == 4);
             btnCheckup.Text = idle > 0 ? "完整体检" : running > 0 ? "体检中…" : "重新体检";
-            lblHomeVerdict.Text = pending == 0 ? "请检查安全防护" : pending == 3 ? "请检查网络连接" :
-                unknown > 0 ? "部分状态未确认" : running > 0 ? "正在检查电脑" :
-                idle > 0 ? (health[0] == Health.Ready ? "系统防护已开启" : "选择要检查的项目") : "已检查，未发现异常";
-            lblHomeVerdict.ForeColor = pending >= 0 || unknown > 0 ? Theme.WarnInk : Theme.Text;
-            lblHomeSub.Text = idle > 0 ? "完整体检会联网测试网页。可直接打开下方工具。" :
-                running > 0 ? "已返回 " + (4-running) + " / 4 项结果，可先处理已完成项" :
-                "最近检查 " + DateTime.Now.ToString("HH:mm") + (unknown > 0 ? " · " + unknown + " 项未确认" : " · 不会自动更改设置");
+            int issues = Array.FindAll(health, v => v == Health.Attention).Length;
+            adviceIndex = pending >= 0 ? pending : Array.IndexOf(health, Health.Unknown);
+            bool stale = pending == 0 && signatureAge > 7;
+            signal.ForeColor = issues > 0 ? Theme.Signal : unknown > 0 ? Theme.Warn :
+                running > 0 || idle == 4 ? Theme.Brand : Theme.Ok;
+            string status = running > 0 ? "正在体检" : idle == 4 ? "电脑体检" :
+                idle > 0 ? "已检查 " + (4-idle) + " 项" : "体检完成";
+            lblHomeStatus.Text = status + (issues > 0 ? "  ·  " + issues + " 项需处理" : "") +
+                (unknown > 0 ? "  ·  " + unknown + " 项未确认" : "");
+            lblHomeVerdict.Text = stale ? "病毒库需要更新" : pending == 0 ? "请检查安全防护" :
+                pending == 3 ? "请检查网络连接" : unknown > 0 ? "部分状态未确认" :
+                running > 0 ? "正在检查电脑" : idle > 0 ? (health[0] == Health.Ready ?
+                "系统防护已开启" : "选择要检查的项目") : "未发现异常";
+            lblHomeSub.Text = stale ? "距上次更新已有 " + signatureAge + " 天，实时防护已开启。" :
+                adviceIndex >= 0 ? details[adviceIndex].Text :
+                idle > 0 ? "完整体检会联网测试网页，不会更改设置。" :
+                running > 0 ? "已返回 " + (4-running) + " / 4 项结果，可先查看已完成项。" :
+                "最近检查 " + DateTime.Now.ToString("HH:mm") + "  ·  未更改任何设置";
+            btnAdvice.Text = btnAdvice.AccessibleName = stale ? "查看更新建议" :
+                pending == 0 ? "查看防护" : pending == 3 ? "查看网络诊断" : "查看未确认项";
+            UpdateButtons();
+        }
+
+        void UpdateButtons()
+        {
+            bool show = adviceIndex >= 0;
+            btnAdvice.Visible = show;
+            ((RoundBtn)btnCheckup).Solid = !show;
+            int gap = btnCheckup.Parent.IsHandleCreated ? Dpi.Px(12) : 12;
+            btnCheckup.Location = new Point(show ? btnAdvice.Right + gap : btnAdvice.Left, btnAdvice.Top);
+            btnCheckup.Invalidate();
         }
     }
 }

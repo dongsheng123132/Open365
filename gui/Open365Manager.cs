@@ -48,7 +48,10 @@ namespace Open365
         readonly Dictionary<string, Button> navButtons = new Dictionary<string, Button>();
         readonly Dictionary<string, string> navGlyphs = new Dictionary<string, string>();
         readonly Label headTitle, headSub;
-        readonly Panel content;
+        readonly Panel content, header;
+        readonly NavItem more;
+        readonly string[] extraPages = { "process", "uninstall", "relocate", "focus" };
+        bool toolsOpen;
 
         Panel pageStartup, pageProc;
         DataGridView gridStartup, gridProc;
@@ -113,6 +116,12 @@ namespace Open365
             AddNav("软件搬家", "relocate", Glyph.Move);
             AddNav("守夜模式", "focus", Glyph.Moon);
 
+            more = new NavItem { Name = "Open365.Nav.More", Dock = DockStyle.Bottom, Height = 44,
+                Padding = new Padding(22,0,0,0), Font = Theme.F(Theme.PtStrong), ForeColor = Theme.NavText,
+                Image = Program.MdlIcon("\uE80A", NavIconDim, 17) };
+            more.Click += delegate { SetTools(!toolsOpen); };
+            SetTools(false);
+
             // 左下角版本号：点一下就是「关于」（版本号读程序目录的 VERSION 文件）
             var verLbl = new Label();
             verLbl.Dock = DockStyle.Bottom;
@@ -128,6 +137,7 @@ namespace Open365
             // Dock 是按 Controls 集合倒序处理的：先加 Fill 的，后加要贴边的，
             // 否则 Fill 会把整块吃光，贴边的挤不进去。
             nav.Controls.Add(navFlow);
+            nav.Controls.Add(more);
             nav.Controls.Add(verLbl);
             nav.Controls.Add(brand);
 
@@ -136,7 +146,7 @@ namespace Open365
             bodyPanel.Dock = DockStyle.Fill;
             bodyPanel.BackColor = Body;
 
-            var header = new Panel();
+            header = new Panel();
             header.Dock = DockStyle.Top;
             header.Height = 70;
             header.BackColor = Body;
@@ -204,7 +214,7 @@ namespace Open365
             b.Name = "Open365.Nav." + key;
             b.AccessibleName = text;
             b.Margin = new Padding(0);
-            b.Padding = new Padding(Theme.S4, 0, 0, 0);
+            b.Padding = new Padding(22, 0, 0, 0);
             b.Image = Program.MdlIcon(glyph, NavIconDim, 17);
             b.Font = Theme.F(Theme.PtStrong);
             b.ForeColor = Theme.NavText;
@@ -215,17 +225,30 @@ namespace Open365
             navFlow.Controls.Add(b);
         }
 
+        void SetTools(bool open)
+        {
+            toolsOpen = open;
+            foreach (string page in extraPages) navButtons[page].Visible = open;
+            more.Text = more.AccessibleName = open ? "收起工具" : "更多工具";
+            more.Picked = !open && Array.IndexOf(extraPages, current) >= 0;
+            more.Invalidate();
+        }
+
         void SetNavActive(string key)
         {
             foreach (var kv in navButtons)
             {
                 bool on = kv.Key == key;
                 var item = kv.Value as NavItem;
-                if (item != null) item.Picked = on;
+                if (item.Picked == on) continue;
+                item.Picked = on;
+                var oldFont = item.Font;
+                var oldImage = item.Image;
                 kv.Value.ForeColor = on ? Color.White : Theme.NavText;
                 kv.Value.Font = on ? Theme.FB(Theme.PtStrong) : Theme.F(Theme.PtStrong);
-                // 选中项的图标点亮成品牌绿（深底上用亮一档的 BrandLite，纯 Brand 在 #171A1F 上偏闷）
                 kv.Value.Image = Program.MdlIcon(navGlyphs[kv.Key], on ? Theme.BrandLite : NavIconDim, 17);
+                oldFont.Dispose();
+                if (oldImage != null) oldImage.Dispose();
                 kv.Value.Invalidate();
             }
         }
@@ -265,7 +288,9 @@ namespace Open365
         {
             if (string.IsNullOrEmpty(key) || !navButtons.ContainsKey(key)) key = "home";
             current = key;
+            SetTools(toolsOpen || Array.IndexOf(extraPages, key) >= 0);
             SetNavActive(key);
+            header.Visible = key != "home";
             content.Controls.Clear();
             switch (key)
             {

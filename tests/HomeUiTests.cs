@@ -1,4 +1,4 @@
-﻿﻿// 真实窗体 + 隔离输入。-Live 只跑只读体检，网络探测显式开启。
+﻿// 真实窗体 + 隔离输入。-Live 只跑只读体检，网络探测显式开启。
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -92,16 +92,37 @@ namespace Open365
                     f.ShowCheck(3,Program.ParseJson("{\"tests\":{\"web_works\":false}}"));
                     Expect(f.lblHomeVerdict.Text.Contains("网络"),"network failure");
                     for (int i=1;i<4;i++) { f.ShowCheck(i,null); Expect(f.health[i]==Health.Unknown, "failed probe "+i); }
+                    Expect(!f.navButtons["process"].Visible && f.more.Visible, "compact menu");
+                    f.more.PerformClick();
+                    foreach (var key in f.extraPages) Expect(f.navButtons[key].Visible, "reachable " + key);
+                    f.more.PerformClick();
+                    f.ShowCheck(0,Program.ParseJson("{\"defender\":{\"available\":true,\"realtime_enabled\":true,\"antivirus_enabled\":true,\"signature_age_days\":18},\"update\":{\"available\":true,\"start_mode\":\"Manual\"},\"firewall\":{\"available\":true,\"all_on\":true},\"problems\":[\"病毒库已 18 天没更新\"]}"));
+                    f.ShowCheck(1,Program.ParseJson("{\"total_bytes\":1073741824,\"items\":[]}"));
+                    f.ShowCheck(2,Program.ParseJson("{\"items\":[{\"state\":\"enabled\"}]}"));
+                    f.ShowCheck(3,Program.ParseJson("{\"tests\":{\"web_works\":true}}"));
+                    Expect(f.lblHomeVerdict.Text.Contains("病毒库") && f.lblHomeSub.Text.Contains("18 天") &&
+                        f.btnAdvice.Visible && f.adviceIndex == 0, "signature advice");
+                    f.valSysSys.Text = "Windows 11";
+                    f.valSysCpu.Text = "Intel Core i5";
+                    f.valSysMem.Text = "6.2 / 16 GB";
+                    f.valSysDisk.Text = "可用 132 GB";
+                    f.valSysUp.Text = "3 小时";
                     foreach (int w in new[]{1000,880})
                     {
                         f.ClientSize = Dpi.Px(new Size(w, w==880?540:640));
                         Application.DoEvents();
                         Console.WriteLine("layout " + f.details[0].Bounds + " parent " + f.details[0].Parent.Bounds + " check " + f.btnCheckup.Bounds);
                         foreach (var label in f.details)
-                            Expect(label.Width >= Dpi.Px(220) && label.Right < label.Parent.Width-Dpi.Px(130),"result width "+w);
-                        Expect(f.btnCheckup.Right <= f.btnCheckup.Parent.Width && f.btnCheckup.Left >= f.lblHomeSub.Right, "CTA bounds");
+                            Expect(label.Width >= Dpi.Px(220) && label.Right < label.Parent.Width-Dpi.Px(30),"result width "+w);
+                        Expect(f.btnCheckup.Right <= f.btnCheckup.Parent.Width && f.btnCheckup.Top >= f.lblHomeSub.Bottom && f.btnCheckup.Left > f.btnAdvice.Right, "CTA bounds");
                         f.Snapshot(args[0]+"-"+w+".jpg");
                     }
+                    f.secBusy = true; // 切换页面时不向测试机发起真实检查
+                    f.btnAdvice.PerformClick();
+                    Expect(f.current == "security" && f.header.Visible && f.btnSecSig.Visible, "advice opens security");
+                    f.ShowPage("home");
+                    f.InvalidateCheck(0);
+                    Expect(!f.btnAdvice.Visible && !f.lblHomeSub.Text.Contains("18 天"), "stale advice removed");
                 }
             }
             return 0;

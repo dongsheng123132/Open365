@@ -21,34 +21,35 @@ namespace Open365
     internal static class Theme
     {
         // ---------- 画布与卡片 ----------
-        internal static readonly Color Canvas = Color.FromArgb(244, 245, 247);   // 页面底色（浅灰）
+        internal static readonly Color Canvas = Color.FromArgb(244, 244, 241);   // 页面底色（浅灰）
         internal static readonly Color Surface = Color.White;                    // 卡片底色
-        internal static readonly Color Border = Color.FromArgb(231, 234, 238);   // 卡片描边
-        internal static readonly Color Divider = Color.FromArgb(238, 241, 244);  // 列表行分隔线（比描边更淡）
+        internal static readonly Color Border = Color.FromArgb(226, 226, 222);   // 卡片描边
+        internal static readonly Color Divider = Color.FromArgb(232, 232, 229);  // 列表行分隔线（比描边更淡）
 
         // ---------- 文字三档 ----------
-        internal static readonly Color Text = Color.FromArgb(26, 32, 40);        // 主文字
-        internal static readonly Color TextSub = Color.FromArgb(92, 102, 114);   // 次要文字 / 表头
+        internal static readonly Color Text = Color.FromArgb(14, 15, 17);        // 主文字
+        internal static readonly Color TextSub = Color.FromArgb(86, 97, 108);   // 次要文字 / 表头
         internal static readonly Color TextDim = Color.FromArgb(142, 150, 160);  // 说明 / 禁用
 
-        // ---------- 品牌与语义（全程序只有一个绿）----------
-        internal static readonly Color Brand = Color.FromArgb(34, 124, 79);
-        internal static readonly Color BrandHot = Color.FromArgb(41, 143, 92);   // 悬停
-        internal static readonly Color BrandDark = Color.FromArgb(26, 98, 62);   // 按下
-        internal static readonly Color BrandSoft = Color.FromArgb(232, 243, 236);// 选中 / 浅底
-        internal static readonly Color BrandLite = Color.FromArgb(90, 190, 120); // 深色底上的亮绿
-        internal static readonly Color Ok = Color.FromArgb(34, 124, 79);         // = Brand，语义别名
+        // ---------- 品牌与语义----------
+        internal static readonly Color Brand = Color.FromArgb(29, 79, 166);
+        internal static readonly Color BrandHot = Color.FromArgb(35, 94, 190);   // 悬停
+        internal static readonly Color BrandDark = Color.FromArgb(20, 60, 129);   // 按下
+        internal static readonly Color BrandSoft = Color.FromArgb(220, 233, 245);// 选中 / 浅底
+        internal static readonly Color BrandLite = Color.FromArgb(168, 205, 234); // 深色底上的浅蓝
+        internal static readonly Color Ok = Color.FromArgb(34, 124, 79);         // 确认正常
         internal static readonly Color Warn = Color.FromArgb(191, 111, 0);
         internal static readonly Color WarnInk = Color.FromArgb(90, 70, 20);     // 提示条正文（深琥珀）
         internal static readonly Color WarnBg = Color.FromArgb(255, 250, 235);   // 提示条底（奶油）
+        internal static readonly Color Signal = Color.FromArgb(228, 73, 59);
         internal static readonly Color Bad = Color.FromArgb(207, 34, 46);
 
         // ---------- 左侧深色导航 ----------
-        internal static readonly Color NavBg = Color.FromArgb(23, 26, 31);
-        internal static readonly Color NavHover = Color.FromArgb(33, 37, 44);
-        internal static readonly Color NavPicked = Color.FromArgb(38, 43, 51);   // 选中态：浅一档的底 + 左侧绿条
-        internal static readonly Color NavText = Color.FromArgb(206, 212, 219);
-        internal static readonly Color NavIcon = Color.FromArgb(138, 146, 156);
+        internal static readonly Color NavBg = Color.FromArgb(9, 44, 76);
+        internal static readonly Color NavHover = Color.FromArgb(23, 58, 89);
+        internal static readonly Color NavPicked = Color.FromArgb(40, 71, 98);   // 选中态：浅一档的底
+        internal static readonly Color NavText = Color.FromArgb(220, 233, 245);
+        internal static readonly Color NavIcon = Color.FromArgb(181, 204, 224);
 
         // ---------- 间距标度：一律 4 的倍数 ----------
         internal const int S1 = 4;
@@ -193,8 +194,6 @@ namespace Open365
     // =====================================================================
     //  左侧导航项
     // =====================================================================
-    // 选中态原先是整条按钮刷成品牌绿的实心块 —— 视觉重量太大，一眼就「便宜」。
-    // 换成主流深色导航的做法：浅一档的底 + 左侧 3px 品牌绿指示条 + 图标着色。
     internal class NavItem : Button
     {
         internal bool Picked;
@@ -216,16 +215,14 @@ namespace Open365
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.Clear(Picked ? Theme.NavPicked : (hot ? Theme.NavHover : Theme.NavBg));
-
-            if (Picked)
+            g.Clear(Theme.NavBg);
+            if (Picked || hot || Focused)
             {
-                int bw = Dpi.Px(3);
-                int inset = Dpi.Px(10);
+                int xInset = Dpi.Px(9);
                 g.SmoothingMode = SmoothingMode.AntiAlias;
-                using (var path = Theme.RoundRect(new Rectangle(0, inset, bw * 2, Height - inset * 2), bw))
-                using (var b = new SolidBrush(Theme.Brand))
-                    g.FillPath(b, path);   // 画两倍宽再让左半截被圆角吃掉 = 右侧圆、左侧平的指示条
+                using (var path = Theme.RoundRect(new Rectangle(xInset, 1, Width - 2*xInset, Height - 2), Dpi.Px(7)))
+                using (var b = new SolidBrush(Picked ? Theme.NavPicked : Theme.NavHover))
+                    g.FillPath(b, path);
                 g.SmoothingMode = SmoothingMode.None;
             }
 

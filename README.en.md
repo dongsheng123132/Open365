@@ -15,7 +15,9 @@
 
 Open365 rebuilds the practical parts of a PC utility suite with Windows-native tools only: PowerShell, `netsh`, `ipconfig`, registry APIs, and C# WinForms. It has no custom driver, no bundled SDK, no cloud account, and no network upload path.
 
-## Version 1.5
+## Version 1.5.1
+
+[Download the portable Windows ZIP](https://github.com/dongsheng123132/Open365/releases/latest/download/Open365-Windows.zip). Open More tools (更多工具) for processes, uninstall, app migration and focus mode.
 
 Extract the whole folder and launch Open365.exe. The dashboard checks local protection first. A full check includes a network probe. Each result arrives independently. Missing data stays unconfirmed. Security scans use Microsoft Defender. Open365 provides no separate antivirus engine. The cleanup page previews changes before deletion.
 
